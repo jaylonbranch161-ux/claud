@@ -1,0 +1,22 @@
+{
+  "name": "AwakenedKit",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "AwakenedKit": {
+        "$path": "ReplicatedStorage/AwakenedKit"
+      }
+    },
+    "ServerScriptService": {
+      "AwakenedCombat": { "$path": "ServerScriptService/AwakenedCombat.lua" },
+      "AwakenedGear": { "$path": "ServerScriptService/AwakenedGear.lua" },
+      "AwakenedServer": { "$path": "ServerScriptService/AwakenedServer.server.lua" },
+      "AwakenedDummies": { "$path": "ServerScriptService/AwakenedDummies.server.lua" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "AwakenedClient": { "$path": "StarterPlayerScripts/AwakenedClient.client.lua" }
+      }
+    }
+  }
+}
