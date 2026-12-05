@@ -8,6 +8,8 @@
 	  CameraFX.Zoom(degrees, inTime, hold, outTime)   smooth FOV zoom-out/in envelope (awakenings, dashes)
 	  CameraFX.Flash(position?)              0.06 s black-and-white high-contrast anime flash
 	  CameraFX.Tint(color, strength, inTime, hold, outTime)   colour wash (red roar, eclipse darkness)
+	  CameraFX.SpeedLines(duration, color?, intensity?)   anime speed lines rushing to the screen centre
+	  CameraFX.Bloom(intensity, inTime, outTime)   glow pulse on neon
 
 	Shake and FOV are applied on top of whatever the camera is doing (normal camera or a cinematic),
 	in a RenderStep bound just after the camera scripts.
@@ -141,6 +143,72 @@ function CameraFX.Tint(color: Color3, strength: number, inTime: number, hold: nu
 			Brightness = 0,
 			Contrast = 0,
 		}):Play()
+	end)
+end
+
+-- Speed lines ----------------------------------------------------------------------------------------
+local linesGui = Instance.new("ScreenGui")
+linesGui.Name = "AwakenedSpeedLines"
+linesGui.IgnoreGuiInset = true
+linesGui.ResetOnSpawn = false
+linesGui.DisplayOrder = 5
+linesGui.Parent = player:WaitForChild("PlayerGui")
+
+function CameraFX.SpeedLines(duration: number, color: Color3?, intensity: number?)
+	if player:GetAttribute("ReduceFlashing") then
+		return
+	end
+	local count = math.floor(46 * (intensity or 1))
+	local lines = {}
+	for i = 1, count do
+		local angle = (i / count) * math.pi * 2 + math.random() * 0.12
+		local line = Instance.new("Frame")
+		line.AnchorPoint = Vector2.new(0, 0.5)
+		line.BorderSizePixel = 0
+		line.BackgroundColor3 = color or Color3.new(1, 1, 1)
+		line.BackgroundTransparency = 1
+		line.Size = UDim2.new(0.25 + math.random() * 0.3, 0, 0, math.random(2, 6))
+		line.Rotation = math.deg(angle)
+		line.Parent = linesGui
+		lines[i] = { Frame = line, Angle = angle, Radius = 0.42 + math.random() * 0.2, Speed = 0.2 + math.random() * 0.25 }
+	end
+	local start = os.clock()
+	local connection
+	connection = RunService.RenderStepped:Connect(function()
+		local a = (os.clock() - start) / duration
+		if a >= 1 then
+			connection:Disconnect()
+			for _, l in ipairs(lines) do
+				l.Frame:Destroy()
+			end
+			return
+		end
+		local fade = a < 0.15 and a / 0.15 or 1 - (a - 0.15) / 0.85
+		for _, l in ipairs(lines) do
+			local r = l.Radius - l.Speed * a
+			l.Frame.Position = UDim2.fromScale(0.5 + math.cos(l.Angle) * r * 0.75, 0.5 + math.sin(l.Angle) * r)
+			l.Frame.BackgroundTransparency = 1 - 0.75 * fade
+		end
+	end)
+end
+
+-- Bloom -------------------------------------------------------------------------------------------
+local bloom = Lighting:FindFirstChild("AwakenedBloom") or Instance.new("BloomEffect")
+bloom.Name = "AwakenedBloom"
+bloom.Intensity = 0.4
+bloom.Size = 28
+bloom.Threshold = 1.5
+bloom.Parent = Lighting
+local bloomToken = 0
+
+function CameraFX.Bloom(intensity: number, inTime: number, outTime: number)
+	bloomToken += 1
+	local token = bloomToken
+	TweenService:Create(bloom, TweenInfo.new(inTime, Enum.EasingStyle.Quad), { Intensity = intensity, Threshold = 0.9 }):Play()
+	task.delay(inTime, function()
+		if token == bloomToken then
+			TweenService:Create(bloom, TweenInfo.new(outTime, Enum.EasingStyle.Quad), { Intensity = 0.4, Threshold = 1.5 }):Play()
+		end
 	end)
 end
 

@@ -16,6 +16,7 @@
 	      -> handle with handle:Stop(fadeOut?)
 	  PosePlayer.Stop(character, fadeOut?)
 	  PosePlayer.Length(animationName) -> seconds
+	  PosePlayer.HitStop({ characters }, seconds)   freeze poses for an impact frame
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -222,6 +223,20 @@ function PosePlayer.SetSpeed(character: Model?, speed: number)
 	end
 end
 
+-- Freeze the current pose of these characters for a moment (anime hit-stop on heavy impacts).
+function PosePlayer.HitStop(characters: { Model? }, duration: number)
+	local now = os.clock()
+	for _, character in ipairs(characters) do
+		local track = character and active[character]
+		if track and not track.StopAt then
+			if not track.FreezeUntil or track.FreezeUntil < now then
+				track.FrozenT = (now - track.Start) * track.Speed
+			end
+			track.FreezeUntil = now + duration
+		end
+	end
+end
+
 function PosePlayer.IsPlaying(character: Model?, name: string?): boolean
 	local track = character and active[character]
 	return track ~= nil and track.StopAt == nil and (name == nil or track.Name == name)
@@ -259,6 +274,13 @@ RunService.Stepped:Connect(function()
 		if not character.Parent then
 			active[character] = nil
 			continue
+		end
+		if track.FreezeUntil then
+			if now < track.FreezeUntil then
+				track.Start = now - track.FrozenT / track.Speed -- time does not advance while frozen
+			else
+				track.FreezeUntil = nil
+			end
 		end
 		local t = (now - track.Start) * track.Speed
 		local weight = math.clamp((now - track.Start) / track.FadeIn, 0, 1)

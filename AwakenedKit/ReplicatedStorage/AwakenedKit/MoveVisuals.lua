@@ -154,6 +154,10 @@ local function heavyImpact(position: Vector3, color: Color3, radius: number, opt
 	VFX.Sparks(position + UP, color, 45, 48, 0.9)
 	sound("Boom", position)
 	sound("Punch", position)
+	if near(position, 70) then
+		CameraFX.SpeedLines(0.35, C.White, 1)
+		CameraFX.Bloom(1.4, 0.04, 0.5)
+	end
 	CameraFX.ShakeAt(position, options.Shake or 1.0, 90)
 	CameraFX.PunchAt(position, options.Punch or -11, 60)
 	if options.Flash then
@@ -212,6 +216,11 @@ H.KakujaAwaken = function(caster: Model)
 		end
 		sound("Boom", p)
 		sound("Shatter", p)
+		VFX.Highlight(caster, C.Kakuja, 1.4)
+		if near(p, 70) then
+			CameraFX.Bloom(1.8, 0.05, 1.0)
+			CameraFX.SpeedLines(0.5, C.Kakuja, 1.2)
+		end
 		CameraFX.ShakeAt(p, 0.85, 80)
 		if near(p, 60) then
 			CameraFX.Tint(C.Kakuja, 0.35, 0.05, 0.3, 0.6)
@@ -251,6 +260,12 @@ H.Rampage = function(caster: Model, data)
 	local slamAt = cfg.Windup + cfg.PullTime
 	local moveStart = os.clock()
 	PosePlayer.Play(caster, "Rampage")
+	at(cfg.Windup, function()
+		VFX.LimbTrail(caster, C.Kakuja, slamAt - cfg.Windup + 0.25)
+	end)
+	at(slamAt, function()
+		PosePlayer.HitStop({ caster }, 0.08)
+	end)
 
 	VFX.Gather(root.Position, 6, C.Kakuja, cfg.Windup)
 	VFX.GroundRing(center, C.Kakuja, cfg.SlamRadius, cfg.SlamRadius * 0.96, slamAt, 0.35, 0.1) -- warning circle
@@ -305,6 +320,7 @@ H.KakujaBlitz = function(caster: Model, data)
 	local target: Model? = data.target
 	local start = root.Position
 	PosePlayer.Play(caster, "KakujaBlitz")
+	VFX.LimbTrail(caster, C.Kakuja, cfg.LaunchAt + 0.2)
 	VFX.Gather(root.Position, 5, C.Kakuja, cfg.Windup)
 	VFX.Sparks(root.Position, C.Kakuja, 10, 6, 0.4)
 
@@ -330,6 +346,7 @@ H.KakujaBlitz = function(caster: Model, data)
 		CameraFX.ShakeAt(behind, 0.25, 50)
 		if isMe(caster) then
 			CameraFX.Punch(8)
+			CameraFX.SpeedLines(0.3, C.Kakuja, 0.8)
 		end
 	end)
 
@@ -433,6 +450,7 @@ H.CalamityGrab = function(caster: Model)
 		return
 	end
 	PosePlayer.Play(caster, "CalamityGrab", { Hold = true })
+	VFX.LimbTrail(caster, C.Kakuja, 0.5)
 	at(0.16, function()
 		local p = root.Position + root.CFrame.LookVector * 2.5
 		VFX.SlashArc(CFrame.lookAt(p, p + root.CFrame.LookVector) * CFrame.Angles(0, 0, math.rad(90)), 2.6, C.Kakuja, 120, 0.25, 0.6)
@@ -494,6 +512,7 @@ H.CalamityExecution = function(caster: Model, data)
 	end)
 
 	at(cfg.SlamAt, function()
+		PosePlayer.HitStop({ caster }, 0.1)
 		PosePlayer.Stop(victim, 0.3)
 		heavyImpact(base.Position + base.LookVector * 1.6, C.Kakuja, 10, { Flash = true, Shake = 1.0, Punch = -13 }) -- final hit: B/W flash
 	end)
@@ -557,6 +576,11 @@ H.YukokuAwaken = function(caster: Model)
 		end
 		sound("Boom", p)
 		sound("Shatter", p)
+		VFX.Highlight(caster, C.Yukoku, 1.4)
+		if near(p, 70) then
+			CameraFX.Bloom(1.8, 0.05, 1.0)
+			CameraFX.SpeedLines(0.5, C.Yukoku, 1.2)
+		end
 		CameraFX.ShakeAt(p, 0.8, 80)
 		if near(p, 60) then
 			CameraFX.Tint(C.Yukoku, 0.3, 0.05, 0.3, 0.6)
@@ -660,9 +684,11 @@ H.BlazingWingDash = function(caster: Model)
 		VFX.FacingRing(p, look, C.Yukoku, 1, 6, 0.3, 0.6)
 		VFX.Shockwave(p, C.YukokuHot, 10, 0.3)
 		sound("Whoosh", p)
+		VFX.LimbTrail(caster, C.YukokuHot, cfg.Time + 0.1, true)
 		if isMe(caster) then
 			CameraFX.Zoom(14, 0.08, cfg.Time, 0.35) -- zoom out while dashing
 			CameraFX.Shake(0.2)
+			CameraFX.SpeedLines(cfg.Time + 0.15, C.Yukoku, 1.2)
 		end
 		local last = p
 		local started = os.clock()
@@ -701,6 +727,7 @@ H.NovaBurst = function(caster: Model)
 	end
 	PosePlayer.Play(caster, "NovaBurst")
 	VFX.Gather(root.Position, 9, C.Yukoku, cfg.Windup)
+	VFX.Highlight(caster, C.Yukoku, cfg.Windup + 0.3)
 	local orb = VFX.Part({ Shape = Enum.PartType.Ball, Color = C.Yukoku, Size = Vector3.one * 0.4, CFrame = root.CFrame })
 	VFX.Animate(cfg.Windup, function(a)
 		local r = rootOf(caster)
@@ -733,6 +760,12 @@ H.EclipseDash = function(caster: Model, data)
 		return
 	end
 	PosePlayer.Play(caster, "EclipseDash")
+	VFX.LimbTrail(caster, C.Yukoku, 0.5, true)
+	if isMe(caster) then
+		at(0.14, function()
+			CameraFX.SpeedLines(0.4, C.Yukoku, 1)
+		end)
+	end
 	local start = root.Position
 	at(0.14, function()
 		local tr = rootOf(data.target)
@@ -853,6 +886,7 @@ H.CrimsonEclipse = function(caster: Model, data)
 	at(cfg.BeamEnd, function()
 		local v = rootOf(victim)
 		local p = v and v.Position or mid0
+		PosePlayer.HitStop({ caster }, 0.1)
 		PosePlayer.Stop(victim, 0.2)
 		VFX.Shockwave(p, C.Yukoku, 32, 0.6)
 		heavyImpact(p, C.Yukoku, 8, { Flash = true, Dark = C.Crimson, Shake = 1.0, Punch = -12 })
@@ -899,6 +933,10 @@ H.Hit = function(victim: Model, data)
 	if not data.blocked and not victim:GetAttribute("Busy") and not victim:GetAttribute("Grabbed") and not victim:GetAttribute("Frozen") then
 		PosePlayer.Play(victim, "HitReact")
 	end
+	if heavy then
+		PosePlayer.HitStop({ victim, data.attacker }, 0.07) -- impact freeze on both bodies
+		VFX.Highlight(victim, color, 0.25)
+	end
 	sound("Punch", root.Position)
 	if isMe(victim) then
 		CameraFX.Shake(heavy and 0.45 or 0.2)
@@ -913,6 +951,7 @@ H.GuardBreak = function(victim: Model)
 		return
 	end
 	VFX.ShardBurst(root.Position + UP, C.Guard, 16, 14, 1.2)
+	VFX.Highlight(victim, C.Guard, 0.5)
 	VFX.Flare(root.Position, C.Guard, 3, 0.2)
 	VFX.GroundRing(root.Position, C.Guard, 1, 7, 0.4, 0.8, 0.3)
 	sound("Shatter", root.Position)
@@ -935,6 +974,7 @@ H.DummyPunch = function(dummy: Model)
 		return
 	end
 	PosePlayer.Play(dummy, "DummyPunch")
+	VFX.LimbTrail(dummy, C.White, 0.4)
 	at(0.2, function()
 		local p = root.Position + root.CFrame.LookVector * 2.5
 		VFX.SlashArc(CFrame.lookAt(p, p + root.CFrame.LookVector), 1.6, C.White, 90, 0.18, 0.35)

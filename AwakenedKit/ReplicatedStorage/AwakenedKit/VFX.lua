@@ -21,6 +21,8 @@
 	  VFX.Afterimage(character, color, life)               neon ghost of a body
 	  VFX.FlameStrip(position, direction, length, width, life)   burning ground trail segment
 	  VFX.Spike(position, direction, length, color, life)   crystal spike that shoots out and retracts
+	  VFX.LimbTrail(character, color, duration, legs?)   glowing trails on the arms (and legs) during attacks
+	  VFX.Highlight(character, color, duration)       glowing outline + fill on a body (awakening, guard break)
 	  VFX.Ground(position) -> groundPosition, normal
 	  VFX.Animate(duration, step(alpha, dt))
 ]]
@@ -646,6 +648,60 @@ function VFX.Spike(position: Vector3, direction: Vector3, length: number, color:
 			glass:Destroy()
 		end
 	end)
+end
+
+function VFX.LimbTrail(character: Model?, color: Color3, duration: number, legs: boolean?)
+	if not character then
+		return
+	end
+	local names = { "Right Arm", "Left Arm", "RightHand", "LeftHand" }
+	if legs then
+		for _, n in ipairs({ "Right Leg", "Left Leg", "RightFoot", "LeftFoot" }) do
+			table.insert(names, n)
+		end
+	end
+	for _, name in ipairs(names) do
+		local limb = character:FindFirstChild(name) :: BasePart?
+		if limb then
+			local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+			a0.Name, a1.Name = "AKTrail0", "AKTrail1"
+			a0.Position = Vector3.new(0, -limb.Size.Y / 2, 0)
+			a1.Position = Vector3.new(0, -limb.Size.Y / 2 + math.min(1.1, limb.Size.Y * 0.6), 0)
+			a0.Parent, a1.Parent = limb, limb
+			local trail = Instance.new("Trail")
+			trail.Attachment0, trail.Attachment1 = a0, a1
+			trail.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
+			trail.LightEmission = 1
+			trail.Lifetime = 0.16
+			trail.MinLength = 0.05
+			trail.FaceCamera = true
+			trail.Transparency = seq(0, 0.1, 1, 1)
+			trail.WidthScale = seq(0, 1, 1, 0.2)
+			trail.Parent = limb
+			task.delay(duration, function()
+				trail.Enabled = false
+				Debris:AddItem(trail, 0.3)
+				Debris:AddItem(a0, 0.3)
+				Debris:AddItem(a1, 0.3)
+			end)
+		end
+	end
+end
+
+function VFX.Highlight(character: Model?, color: Color3, duration: number)
+	if not character then
+		return
+	end
+	local h = Instance.new("Highlight")
+	h.Name = "AKHighlight"
+	h.FillColor = color
+	h.OutlineColor = Color3.new(1, 1, 1)
+	h.FillTransparency = 0.35
+	h.OutlineTransparency = 0
+	h.DepthMode = Enum.HighlightDepthMode.Occluded
+	h.Parent = character
+	tween(h, duration, { FillTransparency = 1, OutlineTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	Debris:AddItem(h, duration + 0.05)
 end
 
 return VFX
