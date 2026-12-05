@@ -126,38 +126,44 @@ end
 -- EYE PATCH KANEKI · KAKUJA
 -- =========================================================================================================
 
--- 1 · Rampage: tentacles erupt, pull every nearby enemy in, heavy slam that breaks blocks.
+-- 1 · Rampage: hands into the ground, a snaking line of 6 kagune eruptions, then both tails slam the last one.
 Moves.Rampage = function(_player, character, cfg)
 	local root = Combat.RootOf(character)
 	local look = Combat.Flat(root.CFrame.LookVector)
-	local center = Combat.Ground(root.Position + look * cfg.CenterAhead, { character }) + UP * 2
-	Combat.Broadcast("Rampage", character, { center = center })
-
-	task.wait(cfg.Windup)
-	if not Combat.Alive(character) then
-		return
+	local right = look:Cross(UP)
+	local eruptions = {}
+	for i = 1, cfg.Eruptions do
+		local u = i / cfg.Eruptions
+		local sway = math.sin(u * math.pi * 2) * cfg.PathSway
+		local point = root.Position + look * (3 + cfg.PathLength * u) + right * sway
+		table.insert(eruptions, { pos = Combat.Ground(point, { character }), t = cfg.EruptStart + (i - 1) * cfg.EruptGap })
 	end
-	for _, victim in ipairs(Combat.TargetsInRadius(root.Position, cfg.PullRadius, character)) do
-		local vr = Combat.RootOf(victim)
-		if vr and not victim:GetAttribute("Invulnerable") and not vr.Anchored then
-			local offset = Vector3.new(center.X - vr.Position.X, 0, center.Z - vr.Position.Z)
-			local distance = offset.Magnitude
-			if distance > 3 then
-				Combat.ClearPush(vr)
-				Combat.Push(vr, offset.Unit * ((distance - 2.5) / cfg.PullTime), cfg.PullTime)
-			end
-			Combat.Stun(victim, cfg.PullTime + 0.3)
+	local slam = Combat.Ground(root.Position + look * cfg.SlamAhead, { character })
+	Combat.Broadcast("Rampage", character, { eruptions = eruptions, slam = slam })
+
+	local start = os.clock()
+	local function waitFor(t)
+		local d = t - (os.clock() - start)
+		if d > 0 then
+			task.wait(d)
+		end
+		return Combat.Alive(character)
+	end
+	for _, e in ipairs(eruptions) do
+		if not waitFor(e.t) then
+			return
+		end
+		for _, victim in ipairs(Combat.TargetsInRadius(e.pos + UP * 2, cfg.EruptRadius, character)) do
+			local toward = Combat.Flat(slam - Combat.RootOf(victim).Position)
+			Combat.Damage(character, victim, cfg.EruptDamage, { Stun = 0.7, Velocity = UP * cfg.EruptLaunch + toward * 10, PushTime = 0.15, Color = C.Kakuja })
 		end
 	end
-
-	task.wait(cfg.PullTime)
-	if not Combat.Alive(character) then
+	if not waitFor(cfg.SlamAt) then
 		return
 	end
-	for _, victim in ipairs(Combat.TargetsInRadius(center, cfg.SlamRadius, character)) do
-		local vr = Combat.RootOf(victim)
-		local away = Combat.Flat(vr.Position - center)
-		Combat.Damage(character, victim, cfg.Damage, {
+	for _, victim in ipairs(Combat.TargetsInRadius(slam + UP * 2, cfg.SlamRadius, character)) do
+		local away = Combat.Flat(Combat.RootOf(victim).Position - slam)
+		Combat.Damage(character, victim, cfg.SlamDamage, {
 			BreaksBlock = cfg.BreaksBlock,
 			Stun = cfg.Stun,
 			Velocity = away * 25 + UP * cfg.Launch,
@@ -166,52 +172,49 @@ Moves.Rampage = function(_player, character, cfg)
 			Color = C.Kakuja,
 		})
 	end
-	task.wait(0.45)
+	task.wait(0.5)
 end
 
--- 2 · Kakuja Blitz: teleport behind the nearest enemy, three slashes, launch them into the air.
+-- 2 · Kakuja Blitz: three blinks around the nearest enemy, a cut hangs in the air after each; then they all detonate.
 Moves.KakujaBlitz = function(_player, character, cfg)
-	local root = Combat.RootOf(character)
 	local target = Combat.Nearest(character, cfg.Range)
 	Combat.Broadcast("KakujaBlitz", character, { target = target })
-
-	task.wait(cfg.Windup)
-	if not target or not Combat.Alive(target) or not Combat.Alive(character) then
-		task.wait(0.4)
+	local start = os.clock()
+	local function waitFor(t)
+		local d = t - (os.clock() - start)
+		if d > 0 then
+			task.wait(d)
+		end
+	end
+	if not target then
+		task.wait(0.5)
 		return "miss"
 	end
-	local tr = Combat.RootOf(target)
-	local behind = (tr.CFrame * CFrame.new(0, 0, 3.2)).Position
-	Combat.ClearPush(root)
-	character:PivotTo(CFrame.lookAt(behind, Vector3.new(tr.Position.X, behind.Y, tr.Position.Z)))
-	Combat.Stun(target, 1.2)
-
-	task.wait(cfg.FirstSlash - cfg.Windup)
-	for i = 1, cfg.Slashes do
-		if i > 1 then
-			task.wait(cfg.SlashGap)
-		end
+	Combat.Stun(target, cfg.DetonateAt + 0.4)
+	local sides = { CFrame.Angles(0, math.rad(90), 0), CFrame.Angles(0, math.rad(-90), 0), CFrame.Angles(0, math.rad(180), 0) }
+	for i, blinkAt in ipairs(cfg.Blinks) do
+		waitFor(blinkAt)
 		if not Combat.Alive(target) or not Combat.Alive(character) then
 			return
 		end
-		Combat.Damage(character, target, cfg.SlashDamage, { Stun = 0.6, Color = C.Kakuja })
+		local tr = Combat.RootOf(target)
+		local flatTarget = CFrame.lookAt(tr.Position, tr.Position + Combat.Flat(tr.CFrame.LookVector))
+		local spot = (flatTarget * sides[(i - 1) % 3 + 1] * CFrame.new(0, 0, -cfg.BlinkRadius)).Position
+		Combat.ClearPush(Combat.RootOf(character))
+		character:PivotTo(CFrame.lookAt(spot, Vector3.new(tr.Position.X, spot.Y, tr.Position.Z)))
+		waitFor(blinkAt + cfg.SlashDelay)
+		if Combat.Alive(target) then
+			Combat.Damage(character, target, cfg.SlashDamage, { Stun = 0.6, Color = C.Kakuja })
+		end
 	end
-
-	task.wait(cfg.LaunchAt - (cfg.FirstSlash + (cfg.Slashes - 1) * cfg.SlashGap))
+	waitFor(cfg.DetonateAt)
 	if Combat.Alive(target) and Combat.Alive(character) then
-		local push = Combat.Flat(Combat.RootOf(target).Position - root.Position)
-		Combat.Damage(character, target, cfg.LaunchDamage, {
-			Stun = cfg.Stun,
-			Velocity = UP * cfg.LaunchUp + push * 8,
-			PushTime = 0.25,
-			Heavy = true,
-			Color = C.Kakuja,
-		})
+		Combat.Damage(character, target, cfg.DetonateDamage, { Stun = cfg.Stun, Velocity = UP * cfg.LaunchUp, PushTime = 0.25, Heavy = true, Color = C.Kakuja })
 	end
 	task.wait(0.4)
 end
 
--- 3 · Blood Roar: shockwave roar knocks everyone back, heals 15% max HP.
+-- 3 · Blood Roar: a forward cone of sound waves hits hard, a weaker shove all around, heals 15% max HP.
 Moves.BloodRoar = function(_player, character, cfg)
 	local root = Combat.RootOf(character)
 	Combat.Broadcast("BloodRoar", character, {})
@@ -219,19 +222,21 @@ Moves.BloodRoar = function(_player, character, cfg)
 	if not Combat.Alive(character) then
 		return
 	end
-	for _, victim in ipairs(Combat.TargetsInRadius(root.Position, cfg.Radius, character)) do
-		local away = Combat.Flat(Combat.RootOf(victim).Position - root.Position)
-		Combat.Damage(character, victim, cfg.Damage, {
-			Stun = cfg.Stun,
-			Velocity = away * cfg.Knockback + UP * 25,
-			PushTime = 0.22,
-			Color = C.Kakuja,
-		})
+	local look = Combat.Flat(root.CFrame.LookVector)
+	local cosLimit = math.cos(math.rad(cfg.ConeAngle))
+	for _, victim in ipairs(Combat.TargetsInRadius(root.Position, cfg.ConeRange, character)) do
+		local offset = Combat.RootOf(victim).Position - root.Position
+		local away = Combat.Flat(offset)
+		if away:Dot(look) >= cosLimit then
+			Combat.Damage(character, victim, cfg.ConeDamage, { Stun = cfg.Stun, Velocity = away * cfg.ConeKnockback + UP * 28, PushTime = 0.24, Heavy = true, Color = C.Kakuja })
+		elseif offset.Magnitude <= cfg.Radius then
+			Combat.Damage(character, victim, cfg.Damage, { Stun = cfg.Stun * 0.6, Velocity = away * cfg.Knockback + UP * 15, PushTime = 0.18, Color = C.Kakuja })
+		end
 	end
 	local humanoid = Combat.HumanoidOf(character)
 	humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + humanoid.MaxHealth * cfg.Heal)
 	Combat.Broadcast("Heal", character, {})
-	task.wait(0.6)
+	task.wait(0.7)
 end
 
 -- 4 · Calamity Execution: lunge-grab, WeldConstraint both players together, 4 s cinematic barrage, slam.
@@ -350,19 +355,22 @@ end
 -- BLACK RABBIT · YUKOKU
 -- =========================================================================================================
 
--- 1 · Meteor Crystal Rain: launch into the air and rain exploding crystal shards over a wide area.
+-- 1 · Meteor Crystal Rain: leap up, a spinning sigil in the sky, three ring waves of crystals, one giant crystal.
 Moves.MeteorCrystalRain = function(_player, character, cfg)
 	local root = Combat.RootOf(character)
 	local look = Combat.Flat(root.CFrame.LookVector)
 	local center = Combat.Ground(root.Position + look * cfg.AimDistance, { character })
 	local shards = {}
-	for i = 1, cfg.Shards do
-		local angle = math.random() * math.pi * 2
-		local radius = math.sqrt(math.random()) * cfg.Radius
-		local position = Combat.Ground(center + Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius), { character })
-		table.insert(shards, { pos = position, t = cfg.RiseTime + (i - 1) / cfg.Shards * cfg.RainTime + math.random() * 0.05 })
+	for w, waveAt in ipairs(cfg.Waves) do
+		local ringRadius = cfg.Radius * (0.85 - (w - 1) * 0.28) -- outer ring first, closing in
+		for k = 1, cfg.ShardsPerWave do
+			local angle = (k / cfg.ShardsPerWave) * math.pi * 2 + w * 0.5
+			local pos = Combat.Ground(center + Vector3.new(math.cos(angle) * ringRadius, 0, math.sin(angle) * ringRadius), { character })
+			table.insert(shards, { pos = pos, t = waveAt + (k - 1) * 0.03 })
+		end
 	end
-	Combat.Broadcast("MeteorCrystalRain", character, { center = center, shards = shards })
+	local big = { pos = center, t = cfg.BigAt }
+	Combat.Broadcast("MeteorCrystalRain", character, { center = center, shards = shards, big = big })
 
 	for _, shard in ipairs(shards) do
 		task.delay(shard.t + cfg.FallTime, function()
@@ -375,6 +383,15 @@ Moves.MeteorCrystalRain = function(_player, character, cfg)
 			end
 		end)
 	end
+	task.delay(big.t + cfg.BigFallTime, function()
+		if not character.Parent then
+			return
+		end
+		for _, victim in ipairs(Combat.TargetsInRadius(center + UP * 2, cfg.BigRadius, character)) do
+			local away = Combat.Flat(Combat.RootOf(victim).Position - center)
+			Combat.Damage(character, victim, cfg.BigDamage, { Stun = 1.0, Velocity = away * 40 + UP * 30, PushTime = 0.2, Heavy = true, Color = C.Yukoku })
+		end
+	end)
 
 	local start = root.CFrame
 	local top = start + UP * cfg.Height
@@ -383,7 +400,7 @@ Moves.MeteorCrystalRain = function(_player, character, cfg)
 	moveRoot(root, start, top, cfg.RiseTime, function(u)
 		return 1 - (1 - u) ^ 3
 	end)
-	task.wait(cfg.RainTime + cfg.FallTime)
+	task.wait(math.max(0, cfg.LandAt - cfg.RiseTime))
 	moveRoot(root, top, start, cfg.LandTime, function(u)
 		return u * u
 	end)
@@ -392,52 +409,69 @@ Moves.MeteorCrystalRain = function(_player, character, cfg)
 	end
 end
 
--- 2 · Blazing Wing Dash: 3x dash distance, burning trail that damages anyone who touches it.
+-- 2 · Blazing Wing Dash: a Z-shaped 3-step dash (3 x a normal dash), burning trail along the whole path.
 Moves.BlazingWingDash = function(_player, character, cfg)
 	local root = Combat.RootOf(character)
-	Combat.Broadcast("BlazingWingDash", character, {})
+	local look = Combat.Flat(root.CFrame.LookVector)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = CollectionService:GetTagged("AKFighter")
+	-- plan the Z: left, right, left of your facing, each a normal dash long, stopping at walls
+	local path = { root.Position }
+	local angles = { cfg.ZigAngle, -cfg.ZigAngle, cfg.ZigAngle }
+	for i = 1, 3 do
+		local dir = (CFrame.fromAxisAngle(UP, math.rad(angles[i])) * look)
+		local from = path[#path]
+		local dist = cfg.BaseDistance
+		local wall = workspace:Raycast(from, dir * dist, params)
+		if wall then
+			dist = math.max(0, (wall.Position - from).Magnitude - 2.5)
+		end
+		table.insert(path, from + dir * dist)
+	end
+	Combat.Broadcast("BlazingWingDash", character, { path = path })
 	task.wait(cfg.Windup)
 	if not Combat.Alive(character) then
 		return
 	end
 
-	local look = Combat.Flat(root.CFrame.LookVector)
-	local distance = cfg.BaseDistance * cfg.Multiplier
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = CollectionService:GetTagged("AKFighter")
-	local wall = workspace:Raycast(root.Position, look * distance, params)
-	if wall then
-		distance = math.max(0, (wall.Position - root.Position).Magnitude - 2.5)
+	local hit = {}
+	for i = 1, 3 do
+		local from, to = path[i], path[i + 1]
+		local d = to - from
+		Combat.ClearPush(root)
+		if d.Magnitude > 1 then
+			Combat.Push(root, d / cfg.SegmentTime, cfg.SegmentTime)
+		end
+		local started = os.clock()
+		while os.clock() - started < cfg.SegmentTime do
+			for _, victim in ipairs(Combat.TargetsInRadius(root.Position, 5, character)) do
+				local key = victim:GetFullName() .. i
+				if not hit[key] then
+					hit[key] = true
+					local side = Combat.Flat(Combat.RootOf(victim).Position - root.Position)
+					Combat.Damage(character, victim, cfg.PassDamage, { Stun = 0.5, Velocity = side * 18 + UP * 12, PushTime = 0.15, Color = C.YukokuHot })
+				end
+			end
+			RunService.Heartbeat:Wait()
+		end
+		Combat.ClearPush(root)
+		if i < 3 then
+			task.wait(cfg.TurnTime)
+		end
 	end
 
-	local startPos = root.Position
-	Combat.ClearPush(root)
-	if distance > 1 then
-		Combat.Push(root, look * (distance / cfg.Time), cfg.Time)
-	end
-	local hit = {}
-	local started = os.clock()
-	while os.clock() - started < cfg.Time do
-		for _, victim in ipairs(Combat.TargetsInRadius(root.Position, 5, character)) do
-			if not hit[victim] then
-				hit[victim] = true
-				local side = Combat.Flat(Combat.RootOf(victim).Position - root.Position)
-				Combat.Damage(character, victim, cfg.PassDamage, { Stun = 0.5, Velocity = side * 20 + UP * 12, PushTime = 0.18, Color = C.YukokuHot })
+	-- the burning trail: each leg of the Z burns for TrailLife
+	task.spawn(function()
+		local boxes = {}
+		for i = 1, 3 do
+			local a, b = path[i], path[i + 1]
+			local len = Vector3.new(b.X - a.X, 0, b.Z - a.Z).Magnitude
+			if len > 1 then
+				local mid = (a + b) / 2
+				table.insert(boxes, { CFrame.lookAt(mid, Vector3.new(b.X, mid.Y, b.Z)), Vector3.new(cfg.TrailWidth, 7, len + 2) })
 			end
 		end
-		RunService.Heartbeat:Wait()
-	end
-	Combat.ClearPush(root)
-	local endPos = root.Position
-
-	task.spawn(function()
-		local flatLength = Vector3.new(endPos.X - startPos.X, 0, endPos.Z - startPos.Z).Magnitude
-		if flatLength < 1 then
-			return
-		end
-		local mid = (startPos + endPos) / 2
-		local box = CFrame.lookAt(mid, Vector3.new(endPos.X, mid.Y, endPos.Z))
 		local elapsed = 0
 		while elapsed < cfg.TrailLife do
 			task.wait(cfg.TrailTick)
@@ -445,23 +479,36 @@ Moves.BlazingWingDash = function(_player, character, cfg)
 			if not character.Parent then
 				return
 			end
-			for _, victim in ipairs(Combat.TargetsInBox(box, Vector3.new(cfg.TrailWidth, 7, flatLength + 2), character)) do
-				Combat.Damage(character, victim, cfg.TrailDamage, { Color = C.YukokuHot })
+			local burned = {}
+			for _, box in ipairs(boxes) do
+				for _, victim in ipairs(Combat.TargetsInBox(box[1], box[2], character)) do
+					if not burned[victim] then
+						burned[victim] = true
+						Combat.Damage(character, victim, cfg.TrailDamage, { Color = C.YukokuHot })
+					end
+				end
 			end
 		end
 	end)
 	task.wait(0.15)
 end
 
--- 3 · Nova Burst: instant full-body crystal explosion that breaks blocks and knocks back everyone near.
+-- 3 · Nova Burst: a crystal shell grows round her and shatters; lightning arcs race out along the ground.
 Moves.NovaBurst = function(_player, character, cfg)
 	local root = Combat.RootOf(character)
-	Combat.Broadcast("NovaBurst", character, {})
+	local arcs = {}
+	local look = Combat.Flat(root.CFrame.LookVector)
+	for i = 1, cfg.Arcs do
+		table.insert(arcs, CFrame.fromAxisAngle(UP, (i / cfg.Arcs) * math.pi * 2) * look)
+	end
+	Combat.Broadcast("NovaBurst", character, { arcs = arcs })
 	task.wait(cfg.Windup)
 	if not Combat.Alive(character) then
 		return
 	end
+	local hitSet = {}
 	for _, victim in ipairs(Combat.TargetsInRadius(root.Position, cfg.Radius, character)) do
+		hitSet[victim] = true
 		local away = Combat.Flat(Combat.RootOf(victim).Position - root.Position)
 		Combat.Damage(character, victim, cfg.Damage, {
 			BreaksBlock = cfg.BreaksBlock,
@@ -471,6 +518,17 @@ Moves.NovaBurst = function(_player, character, cfg)
 			Heavy = true,
 			Color = C.Yukoku,
 		})
+	end
+	-- the ground arcs reach further than the burst
+	for _, dir in ipairs(arcs) do
+		local mid = root.Position + dir * (cfg.ArcLength / 2)
+		local box = CFrame.lookAt(mid, mid + dir)
+		for _, victim in ipairs(Combat.TargetsInBox(box, Vector3.new(cfg.ArcWidth, 6, cfg.ArcLength), character)) do
+			if not hitSet[victim] then
+				hitSet[victim] = true
+				Combat.Damage(character, victim, cfg.ArcDamage, { Stun = 0.6, Color = C.Lightning })
+			end
+		end
 	end
 	task.wait(0.5)
 end

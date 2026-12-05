@@ -203,6 +203,11 @@ H.KakujaAwaken = function(caster: Model)
 		VFX.GroundRing(p, C.KakujaDark, 1, 14, 1.0, 1.6, 0.3)
 		VFX.Crater(p, 7, C.Kakuja)
 		VFX.Sparks(p, C.Kakuja, 45, 40, 0.8)
+		for k = 1, 8 do
+			local a = (k / 8) * math.pi * 2
+			local g = VFX.Ground(p)
+			VFX.Lightning(g + UP * 0.1, g + Vector3.new(math.cos(a) * 16, 0.1, math.sin(a) * 16), C.Kakuja, 0.6, 0.9, 0.16)
+		end
 		VFX.ShardBurst(p + UP, C.Kakuja, 18, 16, 1.6)
 		for i = 1, 6 do
 			local angle = (i / 6) * math.pi * 2
@@ -251,183 +256,178 @@ H.KakujaAwaken = function(caster: Model)
 end
 
 H.Rampage = function(caster: Model, data)
+	-- BUILD-UP: hands into the ground, kagune burrows (quiet).  CLIMAX: a snaking line of eruptions, then both
+	-- tails crash down on the last one.  AFTERMATH: spikes sink, cracks cool, dust hangs.
 	local cfg = Config.Moves.Rampage
 	local root = rootOf(caster)
-	if not root or not data.center then
+	if not root or not data.eruptions or not data.slam then
 		return
 	end
-	local center: Vector3 = data.center
-	local slamAt = cfg.Windup + cfg.PullTime
-	local moveStart = os.clock()
+	local slam: Vector3 = data.slam
 	PosePlayer.Play(caster, "Rampage")
+	VFX.LimbTrail(caster, C.Kakuja, cfg.Windup + 0.1)
+
 	at(cfg.Windup, function()
-		VFX.LimbTrail(caster, C.Kakuja, slamAt - cfg.Windup + 0.25)
-	end)
-	at(slamAt, function()
-		PosePlayer.HitStop({ caster }, 0.08)
-	end)
-
-	VFX.Gather(root.Position, 6, C.Kakuja, cfg.Windup)
-	VFX.GroundRing(center, C.Kakuja, cfg.SlamRadius, cfg.SlamRadius * 0.96, slamAt, 0.35, 0.1) -- warning circle
-
-	-- 8 tendrils burst out of the ground around Kaneki, arch overhead, pull back (anticipation), then SNAP down.
-	at(0.18, function()
-		local p = root.Position
-		for i = 1, 8 do
-			local angle = (i / 8) * math.pi * 2
-			local groundPoint = VFX.Ground(p + Vector3.new(math.cos(angle) * 4, 0, math.sin(angle) * 4))
-			local high = p + Vector3.new(math.cos(angle) * 6, 12 + (i % 3) * 2, math.sin(angle) * 6)
-			local reach = 3 + (i % 4) * 2.4
-			local impact = VFX.Ground(center + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach))
-			VFX.Sparks(groundPoint, C.Kakuja, 8, 12)
-			VFX.Debris(groundPoint, 3, C.Rock, 14)
-			VFX.Tendril(function()
-				return groundPoint
-			end, function()
-				local t = os.clock() - moveStart
-				if t < slamAt - 0.3 then
-					return high
-				elseif t < slamAt - 0.05 then
-					local u = (t - (slamAt - 0.3)) / 0.25
-					return high + UP * 5 * ease(u, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-				end
-				local u = math.clamp((t - (slamAt - 0.05)) / 0.05, 0, 1)
-				return (high + UP * 5):Lerp(impact, u)
-			end, { Duration = slamAt - 0.18 + 0.6, Grow = 0.22, Retract = 0.3, Width = 1.15, Arc = 5, Wobble = 1.2 })
+		local hands = handPosition(caster, true) or root.Position
+		local g = VFX.Ground(hands)
+		VFX.Sparks(g, C.Kakuja, 14, 16, 0.5)
+		VFX.Smoke(g + UP * 0.3, 2.5, 8)
+		VFX.Ring(CFrame.new(g + UP * 0.12), C.Kakuja, 0.5, 4, 0.3, 0.8, 0.2)
+		sound("Crack", g)
+		CameraFX.ShakeAt(g, 0.2, 40)
+		-- the burrow line: red cracks racing forward to each eruption point
+		local prev = g
+		for _, e in ipairs(data.eruptions) do
+			local from, to = prev, e.pos
+			at(math.max(0, e.t - cfg.Windup - 0.06), function()
+				VFX.Lightning(from + UP * 0.1, to + UP * 0.1, C.Kakuja, 0.25, 0.4, 0.14)
+			end)
+			prev = e.pos
 		end
-		sound("Slash", p)
 	end)
 
-	-- the pull: the ground rings rush inward
-	at(cfg.Windup, function()
-		VFX.GroundRing(center, C.KakujaDark, cfg.PullRadius, 4, cfg.PullTime, 1.0, 0.2)
-		VFX.GroundRing(center, C.Kakuja, cfg.PullRadius * 0.8, 3, cfg.PullTime, 0.5, 0.2)
-		sound("Whoosh", center)
+	for i, e in ipairs(data.eruptions) do
+		at(e.t, function()
+			VFX.Eruption(e.pos, cfg.EruptRadius, C.Kakuja)
+			sound(i % 2 == 0 and "Punch" or "Slash", e.pos)
+			CameraFX.ShakeAt(e.pos, 0.22, 60)
+			if isMe(caster) then
+				CameraFX.Punch(-2)
+			end
+		end)
+	end
+
+	-- both centipede tails rise behind him and come down on the slam point
+	at(cfg.SlamAt - 0.3, function()
+		for side = -1, 1, 2 do
+			local function from()
+				local r = rootOf(caster)
+				return r and (r.CFrame * CFrame.new(side * 0.6, 0.2, 0.8)).Position
+			end
+			local started = os.clock()
+			VFX.Tendril(from, function()
+				local t = os.clock() - started
+				local r = rootOf(caster)
+				if not r then
+					return slam
+				end
+				local high = (r.CFrame * CFrame.new(side * 4, 16, 3)).Position
+				if t < 0.27 then
+					return high
+				end
+				return high:Lerp(slam + Vector3.new(side * 2, 0.5, 0), math.clamp((t - 0.27) / 0.04, 0, 1))
+			end, { Duration = 1.0, Grow = 0.15, Retract = 0.35, Width = 1.5, Arc = 6, Wobble = 1.0 })
+		end
+		sound("Whoosh", root.Position)
 	end)
 
-	at(slamAt, function()
-		heavyImpact(center, C.Kakuja, 9, { Flash = true }) -- heavy slam: B/W flash
-		VFX.Shockwave(center, C.Kakuja, cfg.SlamRadius * 2.2, 0.6)
+	at(cfg.SlamAt, function()
+		heavyImpact(slam, C.Kakuja, 8, { Flash = true }) -- heavy slam: B/W flash
+		VFX.Lightning(slam + UP * 30, slam, C.Kakuja, 0.18, 1.6, 0.5) -- a red streak marks the hit for a frame
+		PosePlayer.HitStop({ caster }, 0.08)
 	end)
 end
 
 H.KakujaBlitz = function(caster: Model, data)
+	-- Three red blinks around the target, each leaving a crescent hanging in the air; Kaneki turns away and the
+	-- cuts all detonate at once.
 	local cfg = Config.Moves.KakujaBlitz
 	local root = rootOf(caster)
 	if not root then
 		return
 	end
 	local target: Model? = data.target
-	local start = root.Position
 	PosePlayer.Play(caster, "KakujaBlitz")
-	VFX.LimbTrail(caster, C.Kakuja, cfg.LaunchAt + 0.2)
-	VFX.Gather(root.Position, 5, C.Kakuja, cfg.Windup)
-	VFX.Sparks(root.Position, C.Kakuja, 10, 6, 0.4)
+	VFX.Gather(root.Position, 4, C.Kakuja, cfg.Blinks[1])
+	VFX.LimbTrail(caster, C.Kakuja, cfg.DetonateAt)
+	local hold = { cfg.DetonateAt - cfg.Blinks[1] - cfg.SlashDelay, cfg.DetonateAt - cfg.Blinks[2] - cfg.SlashDelay, cfg.DetonateAt - cfg.Blinks[3] - cfg.SlashDelay }
+	local rolls = { 40, -40, 90 }
 
-	at(cfg.Windup, function()
-		VFX.Afterimage(caster, C.Kakuja, 0.45) -- red ghost left where Kaneki stood
+	for i, blinkAt in ipairs(cfg.Blinks) do
+		at(blinkAt, function()
+			-- red ghost where he was, a streak to where he lands (the server teleport arrives a moment later)
+			VFX.Afterimage(caster, C.Kakuja, 0.35, 0.3)
+			local r = rootOf(caster)
+			local tr = rootOf(target)
+			if r and tr then
+				local from = r.Position
+				local streak = VFX.Part({ Color = C.Kakuja, Size = Vector3.new(0.3, 0.3, (tr.Position - from).Magnitude), CFrame = CFrame.lookAt((from + tr.Position) / 2, tr.Position) })
+				VFX.Tween(streak, 0.2, { Transparency = 1, Size = Vector3.new(0.05, 0.05, streak.Size.Z) })
+				Debris:AddItem(streak, 0.25)
+			end
+			sound("Whoosh", r and r.Position)
+			if isMe(caster) then
+				CameraFX.SpeedLines(0.18, C.Kakuja, 0.6)
+			end
+		end)
+		at(blinkAt + cfg.SlashDelay, function()
+			local tr = rootOf(target)
+			local r = rootOf(caster)
+			if not tr or not r then
+				return
+			end
+			local facing = flat(tr.Position - r.Position)
+			local cf = CFrame.lookAt(tr.Position, tr.Position + facing) * CFrame.Angles(0, 0, math.rad(rolls[i]))
+			VFX.HangingSlash(cf, 3.2, C.Kakuja, hold[i], 160)
+			VFX.Sparks(tr.Position, C.Kakuja, 10, 18, 0.45)
+			sound("Slash", tr.Position)
+			CameraFX.ShakeAt(tr.Position, 0.15, 40)
+		end)
+	end
+
+	at(cfg.DetonateAt, function()
 		local tr = rootOf(target)
 		if not tr then
 			return
 		end
-		local behind = (tr.CFrame * CFrame.new(0, 0, 3.2)).Position
-		local length = (behind - start).Magnitude
-		if length > 0.5 then
-			for _, offset in ipairs({ -1.0, 0, 1.0 }) do
-				local side = flat(behind - start):Cross(UP) * offset
-				local a, b = start + side + UP * offset * 0.4, behind + side + UP * offset * 0.4
-				local streak = VFX.Part({ Color = offset == 0 and C.White or C.Kakuja, Size = Vector3.new(0.35, 0.35, length), CFrame = CFrame.lookAt((a + b) / 2, b) })
-				VFX.Tween(streak, 0.3, { Transparency = 1, Size = Vector3.new(0.05, 0.05, length) })
-				Debris:AddItem(streak, 0.35)
-			end
+		VFX.Shockwave(tr.Position, C.Kakuja, 12, 0.4)
+		VFX.Flare(tr.Position, C.White, 3, 0.15)
+		VFX.Lightning(tr.Position - UP * 3, tr.Position + UP * 14, C.Kakuja, 0.25, 0.8, 0.3)
+		sound("Boom", tr.Position)
+		CameraFX.ShakeAt(tr.Position, 0.5, 60)
+		CameraFX.PunchAt(tr.Position, -7, 50)
+		if near(tr.Position, 60) then
+			CameraFX.SpeedLines(0.3, C.White, 0.9)
 		end
-		VFX.Flare(behind, C.Kakuja, 3, 0.2)
-		sound("Whoosh", start)
-		CameraFX.ShakeAt(behind, 0.25, 50)
-		if isMe(caster) then
-			CameraFX.Punch(8)
-			CameraFX.SpeedLines(0.3, C.Kakuja, 0.8)
-		end
-	end)
-
-	for i = 1, cfg.Slashes do
-		at(cfg.FirstSlash + (i - 1) * cfg.SlashGap, function()
-			local tr = rootOf(target)
-			local cr = rootOf(caster)
-			if not tr or not cr then
-				return
-			end
-			local p = tr.Position
-			local facing = flat(p - cr.Position)
-			local roll = ({ 35, -35, 90 })[i] or 0
-			VFX.SlashArc(CFrame.lookAt(p, p + facing) * CFrame.Angles(0, 0, math.rad(roll)), 3.4, C.Kakuja, 150, 0.28, 0.75)
-			VFX.Tendril(function()
-				local r = rootOf(caster)
-				return r and (r.CFrame * CFrame.new(i % 2 == 0 and -1.2 or 1.2, 1.2, 0.8)).Position
-			end, function()
-				local r = rootOf(target)
-				return r and r.Position + UP * 0.5
-			end, { Duration = 0.22, Grow = 0.06, Retract = 0.1, Width = 0.6, Arc = 2 })
-			VFX.Sparks(p, C.Kakuja, 14, 22, 0.5)
-			sound("Slash", p)
-			CameraFX.ShakeAt(p, 0.18, 40)
-		end)
-	end
-
-	at(cfg.LaunchAt, function()
-		local tr = rootOf(target)
-		local cr = rootOf(caster)
-		if not tr or not cr then
-			return
-		end
-		local p = tr.Position
-		VFX.SlashArc(CFrame.lookAt(p, p + flat(p - cr.Position)), 4.2, C.Kakuja, 170, 0.35, 1.0)
-		local ground = VFX.Ground(p)
-		VFX.Tendril(function()
-			return ground
-		end, function()
-			local r = rootOf(target)
-			return r and r.Position + UP * 2
-		end, { Duration = 0.4, Grow = 0.06, Retract = 0.2, Width = 1.0, Arc = 1 })
-		VFX.GroundRing(p, C.Kakuja, 1, 9, 0.45, 1.0, 0.3)
-		VFX.Flare(p, C.White, 2.5, 0.15)
-		VFX.Sparks(p, C.Kakuja, 30, 30, 0.7)
-		sound("Punch", p)
-		CameraFX.ShakeAt(p, 0.5, 60)
-		CameraFX.PunchAt(p, -6, 50)
 	end)
 end
 
 H.BloodRoar = function(caster: Model)
+	-- A deep inhale (red mist pulled in), then a forward CONE of sound walls; the kagune flare and the ground
+	-- splits in a fan in front of him.
 	local cfg = Config.Moves.BloodRoar
 	local root = rootOf(caster)
 	if not root then
 		return
 	end
 	PosePlayer.Play(caster, "BloodRoar")
-	VFX.Gather(root.Position + UP * 1.5, 10, C.Kakuja, cfg.Windup)
+	VFX.Gather(root.Position + UP * 1.5, 12, C.Blood, cfg.Windup)
+	if isMe(caster) then
+		CameraFX.Zoom(-12, cfg.Windup, 0.05, 0.35) -- push in on the inhale, snap back on the roar
+	end
 
 	at(cfg.Windup, function()
 		local p = root.Position
-		local look = root.CFrame.LookVector
-		VFX.Shockwave(p, C.Kakuja, cfg.Radius * 2, 0.7)
-		VFX.Flare(p + UP * 1.5, C.White, 4, 0.2)
-		for k = 0, 2 do
-			at(k * 0.12, function()
-				VFX.GroundRing(p, k == 0 and C.White or C.Kakuja, 2, cfg.Radius * (1.1 - k * 0.15), 0.7, 1.4 - k * 0.3, 0.45)
-			end)
-		end
+		local look = flat(root.CFrame.LookVector)
 		local head = headPosition(caster) or p
-		for k = 0, 4 do
-			at(k * 0.08, function()
-				VFX.FacingRing(head + look * (2 + k * 2.5), look, C.Kakuja, 1, 4 + k * 1.6, 0.35, 0.4)
+		for k = 0, 3 do
+			at(k * 0.09, function()
+				VFX.ConeWave(head - UP * 1, look, cfg.ConeRange, cfg.ConeAngle * 0.75, k % 2 == 0 and C.Kakuja or C.White, 0.5)
 			end)
 		end
-		VFX.Smoke(VFX.Ground(p), cfg.Radius * 0.55, 30)
-		VFX.Sparks(p + UP, C.Kakuja, 30, 40, 0.7)
+		-- fan of ground splits in the cone
+		for i = -3, 3 do
+			local dir = CFrame.fromAxisAngle(UP, math.rad(i * cfg.ConeAngle / 3.5)) * look
+			local g0 = VFX.Ground(p + dir * 2)
+			local g1 = VFX.Ground(p + dir * cfg.ConeRange * 0.8)
+			VFX.Lightning(g0 + UP * 0.1, g1 + UP * 0.1, C.Kakuja, 0.35, 0.35, 0.18)
+		end
+		VFX.Ring(CFrame.new(VFX.Ground(p) + UP * 0.15), C.Kakuja, 1, cfg.Radius, 0.5, 1.0, 0.3)
+		VFX.Smoke(VFX.Ground(p + look * 8), 8, 22)
+		VFX.Flare(head, C.White, 2.5, 0.15)
 		sound("Boom", p)
-		CameraFX.ShakeAt(p, 0.75, 70)
-		CameraFX.PunchAt(p, -8, 60)
+		CameraFX.ShakeAt(p, 0.8, 70)
+		CameraFX.PunchAt(p, -6, 60)
 		if near(p, 45) then
 			CameraFX.Tint(C.Kakuja, 0.5, 0.05, 0.3, 0.7)
 		end
@@ -435,13 +435,20 @@ H.BloodRoar = function(caster: Model)
 end
 
 H.Heal = function(caster: Model)
+	-- the red mist flows back into him and turns green
 	local root = rootOf(caster)
 	if not root then
 		return
 	end
-	VFX.Gather(root.Position, 4, C.Heal, 0.6)
-	VFX.Sparks(root.Position + UP * 2, C.Heal, 26, 6, 0.45)
-	VFX.GroundRing(root.Position, C.Heal, 1, 5, 0.6, 0.5, 0.2)
+	VFX.Gather(root.Position, 6, C.Blood, 0.4)
+	at(0.35, function()
+		local r = rootOf(caster)
+		if r then
+			VFX.Sparks(r.Position + UP * 2, C.Heal, 26, 6, 0.45)
+			VFX.Ring(CFrame.new(VFX.Ground(r.Position) + UP * 0.15), C.Heal, 1, 5, 0.6, 0.5, 0.2)
+			VFX.Highlight(caster, C.Heal, 0.5)
+		end
+	end)
 end
 
 H.CalamityGrab = function(caster: Model)
@@ -471,6 +478,21 @@ H.CalamityExecution = function(caster: Model, data)
 	end
 	PosePlayer.Play(caster, "CalamityBarrage")
 	PosePlayer.Play(victim, "CalamityVictim")
+
+	-- the kagune coil into a cocoon round the victim; every stab bursts a spike out of it
+	VFX.Cocoon(function()
+		local r = rootOf(victim)
+		return r and r.Position
+	end, C.Kakuja, cfg.SlamAt - 0.05, 2.2)
+	for i = 0, cfg.Stabs - 1 do
+		at(cfg.StabStart + i * cfg.StabGap + 0.05, function()
+			local r = rootOf(victim)
+			if r then
+				local dir = Vector3.new(rand(-1, 1), rand(-0.4, 1), rand(-1, 1))
+				VFX.Spike(r.Position, dir, rand(3.5, 6), i % 2 == 0 and C.Kakuja or C.Blood, 0.35)
+			end
+		end)
+	end
 
 	-- the barrage: kagune stabs from Kaneki's back into the victim in rhythm
 	for i = 0, cfg.Stabs - 1 do
@@ -514,7 +536,12 @@ H.CalamityExecution = function(caster: Model, data)
 	at(cfg.SlamAt, function()
 		PosePlayer.HitStop({ caster }, 0.1)
 		PosePlayer.Stop(victim, 0.3)
-		heavyImpact(base.Position + base.LookVector * 1.6, C.Kakuja, 10, { Flash = true, Shake = 1.0, Punch = -13 }) -- final hit: B/W flash
+		local g = base.Position + base.LookVector * 1.6
+		heavyImpact(g, C.Kakuja, 10, { Flash = true, Shake = 1.0, Punch = -13 }) -- final hit: B/W flash
+		-- a red pillar of light where they hit the ground
+		local pillar = VFX.Part({ Shape = Enum.PartType.Cylinder, Color = C.Kakuja, Transparency = 0.1, Size = Vector3.new(60, 6, 6), CFrame = CFrame.new(VFX.Ground(g) + UP * 30) * CFrame.Angles(0, 0, math.pi / 2) })
+		VFX.Tween(pillar, 0.6, { Size = Vector3.new(60, 0.2, 0.2), Transparency = 1 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+		Debris:AddItem(pillar, 0.65)
 	end)
 
 	if isMe(caster) or isMe(victim) then
@@ -532,7 +559,8 @@ H.CalamityExecution = function(caster: Model, data)
 				local a = lerp(math.rad(30), math.rad(200), u)
 				local r = lerp(12, 9, u)
 				local position = mid + (right * math.cos(a) + look * math.sin(a)) * r + UP * lerp(2.5, 4, u)
-				return CFrame.lookAt(position, mid), lerp(52, 44, u)
+				-- the camera twists as it circles (Naruto-Storm style), peaking mid-barrage
+				return CFrame.lookAt(position, mid) * CFrame.Angles(0, 0, math.sin(u * math.pi) * 0.3), lerp(52, 44, u)
 			elseif t < cfg.DropStart then -- low angle looking up as both rise
 				local u = ease((t - cfg.RiseStart) / (cfg.DropStart - cfg.RiseStart))
 				local position = groundMid - right * 12 - look * 8 + UP * 2
@@ -574,6 +602,15 @@ H.YukokuAwaken = function(caster: Model)
 		if torso then
 			VFX.Embers(torso, C.YukokuHot, 2.5, 60)
 		end
+		for k = 0, 11 do
+			at(k * 0.12, function()
+				local r = rootOf(caster)
+				if r then
+					local a = Vector3.new(rand(-1.5, 1.5), rand(-2, 2.5), rand(-1.5, 1.5))
+					VFX.Lightning(r.Position + a, r.Position + a * 3 + Vector3.new(0, rand(-1, 2), 0), C.Lightning, 0.12, 0.5, 0.09)
+				end
+			end)
+		end
 		sound("Boom", p)
 		sound("Shatter", p)
 		VFX.Highlight(caster, C.Yukoku, 1.4)
@@ -607,148 +644,202 @@ H.YukokuAwaken = function(caster: Model)
 end
 
 H.MeteorCrystalRain = function(caster: Model, data)
+	-- She leaps, draws a spinning crystal sigil in the sky; crystals form in it and fall in three closing rings,
+	-- then a giant crystal drops into the centre.
 	local cfg = Config.Moves.MeteorCrystalRain
 	local root = rootOf(caster)
-	if not root or not data.center or not data.shards then
+	if not root or not data.center or not data.shards or not data.big then
 		return
 	end
 	PosePlayer.Play(caster, "MeteorLeap", { Hold = true })
 	at(cfg.RiseTime, function()
 		PosePlayer.Play(caster, "MeteorCast", { Hold = true })
 	end)
-	at(cfg.RiseTime + cfg.RainTime + cfg.FallTime, function()
+	at(cfg.LandAt, function()
 		PosePlayer.Stop(caster, 0.3)
 	end)
 
 	local p0 = root.Position
-	VFX.GroundRing(p0, C.Yukoku, 1, 10, 0.4, 1.0, 0.3)
+	VFX.Ring(CFrame.new(VFX.Ground(p0) + UP * 0.15), C.Yukoku, 1, 10, 0.4, 1.0, 0.3)
 	VFX.Shockwave(p0, C.YukokuHot, 9, 0.35)
 	VFX.Smoke(VFX.Ground(p0), 4, 10)
+	VFX.Lightning(p0, p0 + UP * cfg.Height, C.Lightning, 0.3, 1.2, 0.25)
 	sound("Whoosh", p0)
 	if isMe(caster) then
-		CameraFX.Zoom(10, 0.25, cfg.RainTime, 0.5)
+		CameraFX.Zoom(10, 0.25, cfg.LandAt - 0.25, 0.5)
 	end
 
-	local area = VFX.Ground(data.center)
-	VFX.Ring(CFrame.new(area + UP * 0.12), C.YukokuHot, cfg.Radius, cfg.Radius, cfg.RiseTime + cfg.RainTime + cfg.FallTime, 0.5, 0.1)
+	local center: Vector3 = data.center
+	local skyY = center.Y + cfg.Height + 8
+	local sigilCenter = Vector3.new(center.X, skyY, center.Z)
+	at(cfg.RiseTime - 0.1, function()
+		VFX.Sigil(sigilCenter, cfg.Radius * 0.8, C.Yukoku, cfg.BigAt + cfg.BigFallTime - cfg.RiseTime + 0.4)
+	end)
+	VFX.Ring(CFrame.new(center + UP * 0.12), C.YukokuHot, cfg.Radius, cfg.Radius, cfg.LandAt, 0.4, 0.08) -- danger zone
+
+	local function dropCrystal(target: Vector3, fallTime: number, size: number, onLand: () -> ())
+		local from = Vector3.new(target.X, skyY, target.Z)
+		local direction = Vector3.new(0, -1, 0)
+		local crystal = VFX.Part({ Color = C.Yukoku, Size = Vector3.new(0.9, 0.9, 3.8) * size, CFrame = CFrame.lookAt(from, from + direction) })
+		local glass = VFX.Part({ Material = Enum.Material.Glass, Color = C.White, Transparency = 0.45, Size = Vector3.new(1.3, 1.3, 4.4) * size, CFrame = crystal.CFrame })
+		local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+		a0.Position, a1.Position = Vector3.new(0.4 * size, 0, 1.6 * size), Vector3.new(-0.4 * size, 0, 1.6 * size)
+		a0.Parent, a1.Parent = crystal, crystal
+		local trail = Instance.new("Trail")
+		trail.Attachment0, trail.Attachment1 = a0, a1
+		trail.Color = ColorSequence.new(C.Yukoku, C.YukokuHot)
+		trail.LightEmission = 1
+		trail.Lifetime = 0.25
+		trail.Transparency = NumberSequence.new(0.1, 1)
+		trail.Parent = crystal
+		VFX.Flare(from, C.Yukoku, 1.5 * size, 0.2) -- it forms in the sigil first
+		VFX.Animate(fallTime, function(a)
+			local position = from:Lerp(target, a * a)
+			local cf = CFrame.lookAt(position, position + direction) * CFrame.Angles(0, 0, a * 4)
+			crystal.CFrame = cf
+			glass.CFrame = cf
+			if a >= 1 then
+				crystal:Destroy()
+				glass:Destroy()
+				onLand()
+			end
+		end)
+	end
 
 	for index, shard in ipairs(data.shards) do
 		at(shard.t, function()
-			local target: Vector3 = shard.pos
-			local from = target + Vector3.new(rand(-6, 6), 40, rand(-6, 6))
-			local direction = (target - from).Unit
-			local crystal = VFX.Part({ Color = C.Yukoku, Size = Vector3.new(0.9, 0.9, 3.8), CFrame = CFrame.lookAt(from, from + direction) })
-			local glass = VFX.Part({ Material = Enum.Material.Glass, Color = C.White, Transparency = 0.45, Size = Vector3.new(1.3, 1.3, 4.4), CFrame = crystal.CFrame })
-			local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
-			a0.Position, a1.Position = Vector3.new(0.4, 0, 1.6), Vector3.new(-0.4, 0, 1.6)
-			a0.Parent, a1.Parent = crystal, crystal
-			local trail = Instance.new("Trail")
-			trail.Attachment0, trail.Attachment1 = a0, a1
-			trail.Color = ColorSequence.new(C.Yukoku, C.YukokuHot)
-			trail.LightEmission = 1
-			trail.Lifetime = 0.25
-			trail.Transparency = NumberSequence.new(0.1, 1)
-			trail.Parent = crystal
-			VFX.Animate(cfg.FallTime, function(a)
-				local position = from:Lerp(target, a * a)
-				local cf = CFrame.lookAt(position, position + direction)
-				crystal.CFrame = cf
-				glass.CFrame = cf
-				if a >= 1 then
-					crystal:Destroy()
-					glass:Destroy()
-					VFX.Crater(target, 2.6, C.YukokuHot, index % 3 == 0)
-					VFX.GroundRing(target, C.Yukoku, 0.5, 7, 0.4, 0.9, 0.3)
-					VFX.Flare(target, C.YukokuHot, 3, 0.2)
-					VFX.ShardBurst(target + UP * 0.5, C.Yukoku, 8, 10, 1.2)
-					sound("Shatter", target)
-					CameraFX.ShakeAt(target, 0.22, 50)
-				end
+			dropCrystal(shard.pos, cfg.FallTime, 1, function()
+				VFX.Crater(shard.pos, 2.4, C.YukokuHot, index % 3 == 0)
+				VFX.Ring(CFrame.new(shard.pos + UP * 0.15), C.Yukoku, 0.5, 6, 0.4, 0.9, 0.3)
+				VFX.ShardBurst(shard.pos + UP * 0.5, C.Yukoku, 8, 10, 1.2)
+				VFX.Lightning(shard.pos + UP * 0.3, shard.pos + Vector3.new(rand(-5, 5), 0.3, rand(-5, 5)), C.Lightning, 0.2, 0.5, 0.12)
+				sound("Shatter", shard.pos)
+				CameraFX.ShakeAt(shard.pos, 0.2, 50)
 			end)
 		end)
 	end
-end
 
-H.BlazingWingDash = function(caster: Model)
-	local cfg = Config.Moves.BlazingWingDash
-	local root = rootOf(caster)
-	if not root then
-		return
-	end
-	PosePlayer.Play(caster, "WingDash")
-	VFX.Gather(root.Position, 5, C.YukokuHot, cfg.Windup)
-
-	at(cfg.Windup, function()
-		local p = root.Position
-		local look = root.CFrame.LookVector
-		VFX.FacingRing(p, look, C.Yukoku, 1, 6, 0.3, 0.6)
-		VFX.Shockwave(p, C.YukokuHot, 10, 0.3)
-		sound("Whoosh", p)
-		VFX.LimbTrail(caster, C.YukokuHot, cfg.Time + 0.1, true)
-		if isMe(caster) then
-			CameraFX.Zoom(14, 0.08, cfg.Time, 0.35) -- zoom out while dashing
-			CameraFX.Shake(0.2)
-			CameraFX.SpeedLines(cfg.Time + 0.15, C.Yukoku, 1.2)
-		end
-		local last = p
-		local started = os.clock()
-		local lastGhost = 0
-		local connection
-		connection = RunService.Heartbeat:Connect(function()
-			local r = rootOf(caster)
-			local t = os.clock() - started
-			if not r or t > cfg.Time + 0.05 then
-				connection:Disconnect()
-				if r then -- brake: dust + a ring
-					VFX.Smoke(VFX.Ground(r.Position), 3, 8)
-					VFX.GroundRing(r.Position, C.YukokuHot, 1, 6, 0.35, 0.8, 0.2)
-				end
-				return
+	at(data.big.t, function()
+		VFX.Gather(sigilCenter, cfg.Radius * 0.5, C.Yukoku, 0.3)
+		dropCrystal(data.big.pos, cfg.BigFallTime, 3.2, function()
+			heavyImpact(data.big.pos, C.Yukoku, 7, { Dark = C.Crimson, Shake = 0.9, Punch = -10 })
+			for i = 1, 10 do
+				local dir = Vector3.new(rand(-1, 1), rand(0.2, 1), rand(-1, 1))
+				VFX.Spike(data.big.pos + UP, dir, rand(4, 9), i % 2 == 0 and C.Yukoku or C.White, 1.2)
 			end
-			local current = r.Position
-			local segment = Vector3.new(current.X - last.X, 0, current.Z - last.Z)
-			if segment.Magnitude > 2.2 then
-				VFX.FlameStrip((last + current) / 2, segment, segment.Magnitude + 0.4, cfg.TrailWidth, cfg.TrailLife)
-				last = current
+			for i = 1, 6 do
+				local a = (i / 6) * math.pi * 2
+				local g = data.big.pos + Vector3.new(math.cos(a) * 14, 0.3, math.sin(a) * 14)
+				VFX.Lightning(data.big.pos + UP * 0.3, g, C.Lightning, 0.35, 0.8, 0.18)
 			end
-			if t - lastGhost > 0.06 then
-				lastGhost = t
-				VFX.Afterimage(caster, C.YukokuHot, 0.3, 0.45)
-			end
+			sound("Shatter", data.big.pos)
 		end)
 	end)
 end
 
-H.NovaBurst = function(caster: Model)
+H.BlazingWingDash = function(caster: Model, data)
+	-- A Z-shaped 3-step dash: lightning cracks at every corner, the whole Z left burning behind her.
+	local cfg = Config.Moves.BlazingWingDash
+	local root = rootOf(caster)
+	if not root or not data.path then
+		return
+	end
+	local path = data.path
+	PosePlayer.Play(caster, "WingDash")
+	VFX.Gather(root.Position, 5, C.YukokuHot, cfg.Windup)
+	VFX.LimbTrail(caster, C.YukokuHot, cfg.Windup + 3 * cfg.SegmentTime + 2 * cfg.TurnTime + 0.1, true)
+
+	for i = 1, 3 do
+		local legStart = cfg.Windup + (i - 1) * (cfg.SegmentTime + cfg.TurnTime)
+		local a, b = path[i], path[i + 1]
+		at(legStart, function()
+			local dir = b - a
+			if dir.Magnitude < 0.5 then
+				return
+			end
+			VFX.FacingRing(a, dir, C.Yukoku, 1, 5, 0.25, 0.5)
+			VFX.Shockwave(a, C.YukokuHot, 7, 0.25)
+			sound("Whoosh", a)
+			if isMe(caster) then
+				CameraFX.Zoom(10, 0.05, cfg.SegmentTime, 0.2)
+				CameraFX.SpeedLines(cfg.SegmentTime + 0.1, C.Yukoku, 1.0)
+			end
+			-- the burning trail for this leg, laid down as she travels
+			local n = math.max(1, math.floor(dir.Magnitude / 2.2))
+			for k = 1, n do
+				at(cfg.SegmentTime * (k / n), function()
+					local p0 = a:Lerp(b, (k - 1) / n)
+					local p1 = a:Lerp(b, k / n)
+					VFX.FlameStrip((p0 + p1) / 2, p1 - p0, (p1 - p0).Magnitude + 0.4, cfg.TrailWidth, cfg.TrailLife)
+				end)
+			end
+			for k = 0, 2 do
+				at(k * cfg.SegmentTime / 3, function()
+					VFX.Afterimage(caster, C.YukokuHot, 0.3, 0.45)
+				end)
+			end
+		end)
+		if i < 3 then
+			at(legStart + cfg.SegmentTime, function()
+				-- the corner: she plants, lightning cracks out of her feet
+				for k = 1, 4 do
+					local d = Vector3.new(rand(-1, 1), 0, rand(-1, 1))
+					if d.Magnitude > 0.1 then
+						VFX.Lightning(b + Vector3.new(0, -2.5, 0), b + d.Unit * rand(4, 7) + Vector3.new(0, -2.6, 0), C.Lightning, 0.22, 0.5, 0.14)
+					end
+				end
+				VFX.Ring(CFrame.new(VFX.Ground(b) + UP * 0.15), C.Lightning, 0.5, 5, 0.3, 0.7, 0.2)
+				sound("Crack", b)
+			end)
+		end
+	end
+
+	at(cfg.Windup + 3 * cfg.SegmentTime + 2 * cfg.TurnTime, function()
+		local r = rootOf(caster)
+		if r then
+			VFX.Smoke(VFX.Ground(r.Position), 3, 8)
+			VFX.Ring(CFrame.new(VFX.Ground(r.Position) + UP * 0.15), C.YukokuHot, 1, 6, 0.35, 0.8, 0.2)
+		end
+	end)
+end
+
+H.NovaBurst = function(caster: Model, data)
+	-- A crystal shell grows round her (quiet, tense), then shatters outward; spikes fire and lightning races
+	-- along the ground in every direction.
 	local cfg = Config.Moves.NovaBurst
 	local root = rootOf(caster)
 	if not root then
 		return
 	end
 	PosePlayer.Play(caster, "NovaBurst")
-	VFX.Gather(root.Position, 9, C.Yukoku, cfg.Windup)
 	VFX.Highlight(caster, C.Yukoku, cfg.Windup + 0.3)
-	local orb = VFX.Part({ Shape = Enum.PartType.Ball, Color = C.Yukoku, Size = Vector3.one * 0.4, CFrame = root.CFrame })
-	VFX.Animate(cfg.Windup, function(a)
+	local shell = VFX.CrystalShell(function()
 		local r = rootOf(caster)
-		if r then
-			orb.CFrame = r.CFrame * CFrame.new(0, 0.2, -0.9)
-		end
-		orb.Size = Vector3.one * (0.4 + 2.6 * a * a)
-		if a >= 1 then
-			orb:Destroy()
-		end
-	end)
+		return r and r.Position
+	end, 2.6, C.Yukoku, cfg.Windup - 0.05)
+	for k = 1, 3 do
+		at(cfg.Windup * k / 4, function()
+			local r = rootOf(caster)
+			if r then
+				VFX.Lightning(r.Position + Vector3.new(rand(-2, 2), 2.5, rand(-2, 2)), r.Position + Vector3.new(rand(-2, 2), -2.5, rand(-2, 2)), C.Lightning, 0.12, 0.6, 0.1)
+			end
+		end)
+	end
 
 	at(cfg.Windup, function()
 		local p = root.Position
+		shell.Shatter()
 		VFX.Shockwave(p, C.Yukoku, cfg.Radius * 2.2, 0.55)
-		heavyImpact(p, C.Yukoku, 7, { Dark = C.Crimson, Shake = 0.85, Punch = -10 })
-		for i = 1, 22 do
+		heavyImpact(p, C.Yukoku, 6, { Dark = C.Crimson, Shake = 0.85, Punch = -10 })
+		for i = 1, 18 do
 			local direction = Vector3.new(rand(-1, 1), rand(-0.1, 1), rand(-1, 1))
 			VFX.Spike(p + UP, direction, rand(6, 11), i % 2 == 0 and C.Yukoku or C.White, 0.9)
 		end
-		VFX.ShardBurst(p + UP, C.Yukoku, 24, 26, 1.6)
+		for _, dir in ipairs(data.arcs or {}) do
+			local g = VFX.Ground(p)
+			VFX.Lightning(g + UP * 0.2, g + dir * cfg.ArcLength + UP * 0.2, C.Lightning, 0.45, 1.0, 0.25)
+			VFX.Lightning(g + UP * 0.2, g + dir * cfg.ArcLength * 0.7 + UP * 0.2, C.Yukoku, 0.3, 0.7, 0.15)
+		end
 		sound("Shatter", p)
 	end)
 end
@@ -839,6 +930,14 @@ H.CrimsonEclipse = function(caster: Model, data)
 		end)
 		local hand = handPosition(caster, true) or cr.Position
 		VFX.Gather(hand, 7, C.Yukoku, chargeTime)
+		for k = 0, 9 do
+			at(k * chargeTime / 10, function()
+				local h = handPosition(caster, true)
+				if h then
+					VFX.Lightning(h, h + Vector3.new(rand(-4, 4), rand(-3, 4), rand(-4, 4)), C.Lightning, 0.12, 0.6, 0.08)
+				end
+			end)
+		end
 		for k = 0, 5 do
 			at(k * chargeTime / 6, function()
 				local h = handPosition(caster, true)
@@ -903,7 +1002,7 @@ H.CrimsonEclipse = function(caster: Model, data)
 				local a = lerp(math.rad(15), math.rad(305), u)
 				local r = lerp(11.5, 8.5, t / cfg.Duration)
 				local position = mid + (side * math.sin(a) - d0 * math.cos(a)) * r + UP * lerp(2, 5.2, u)
-				return CFrame.lookAt(position, mid + UP * 0.5), lerp(52, 44, t / cfg.Duration)
+				return CFrame.lookAt(position, mid + UP * 0.5) * CFrame.Angles(0, 0, math.sin(u * math.pi * 2) * 0.12), lerp(52, 44, t / cfg.Duration)
 			end
 			local u = ease((t - cfg.BeamEnd) / (cfg.Duration - cfg.BeamEnd))
 			local target = b1 and b1.Position or mid

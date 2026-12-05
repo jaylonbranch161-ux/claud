@@ -76,13 +76,15 @@ StarterPlayer
 
 ## The moves
 
-| Key | Eye Patch Kaneki (Kakuja) | Black Rabbit (Yukoku) |
+Each move has its own shape and signature effect, so no two look alike.
+
+| Key | Eye Patch Kaneki (Kakuja, blood red, organic) | Black Rabbit (Yukoku, gold crystal + lightning) |
 |---|---|---|
-| G | Camera zooms on the face. Finger crack. Snap zoom-out as the half mask and Centipede Kagune attach (Motor6D on your own avatar). +20% speed. | Camera pans up the body. Blazing wings and mask burst on. +45% speed. |
-| 1 | **Rampage**: 8 tendrils erupt from the ground, pull everyone in, then slam (crater, breaks block, B/W flash). | **Meteor Crystal Rain**: launches 34 studs up and rains 18 exploding crystals over a 26-stud area. |
-| 2 | **Kakuja Blitz**: red-blur teleport behind the nearest enemy, 3 tendril slashes, then an uppercut launch. | **Blazing Wing Dash**: 3× dash distance and a burning trail that hurts anyone who touches it. |
-| 3 | **Blood Roar**: inhale, then a roar shockwave that knocks everyone back and heals 15% HP. | **Nova Burst**: charge, then a crystal-spike explosion that breaks block and knocks back. |
-| 4 | **Calamity Execution** (cinematic): lunge grab, WeldConstraint both players together, 4 s kagune barrage, slam (crater and B/W flash). | **Crimson Eclipse** (cinematic): dash through the enemy, freeze both, black eclipse in the sky, slow-motion orbit, then a point-blank golden Yukoku beam (final explosion and B/W flash). |
+| G | Camera zooms on the face, finger crack, then a snap zoom-out as the half mask and Centipede Kagune attach. Red veins crack across the ground. +20% speed. | Camera pans up the body; blazing wings and mask burst on with a lightning aura. +45% speed. |
+| 1 | **Rampage**: hands plunge into the ground, the kagune burrows and erupts in a snaking line of 6 pillars (rock spikes plus a tendril bursting up), then both centipede tails crash down on the last one. Breaks block; black-and-white flash. | **Meteor Crystal Rain**: leaps 34 studs, draws a spinning crystal sigil in the sky, crystals fall in three closing rings, then one giant crystal drops in the centre. |
+| 2 | **Kakuja Blitz**: three red blinks around the target (left, right, behind). Each leaves a crescent cut hanging in the air; Kaneki turns away and they all detonate, launching the target. | **Blazing Wing Dash**: a Z-shaped 3-step dash (3× a normal dash), lightning cracks at every corner, and the whole Z burns. |
+| 3 | **Blood Roar**: deep inhale, then a forward cone of sound walls with the ground splitting in a fan (heavy hit), a weaker shove all around, and a 15% heal. | **Nova Burst**: a crystal shell grows around her, then shatters outward; spikes fire and lightning races along the ground in 8 directions. Breaks block. |
+| 4 | **Calamity Execution** (cinematic): lunge grab and WeldConstraint, the kagune coil into a cocoon round the victim, spikes burst out on every stab, a twisting orbit camera, then a slam with a red pillar of light. | **Crimson Eclipse** (cinematic): dash through, freeze both, black eclipse in the sky, lightning crackling round the charging hand, a slow-motion twisting orbit, then a point-blank golden Yukoku beam. |
 
 ## How it feels like a Battlegrounds game
 

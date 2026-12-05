@@ -35,6 +35,8 @@ Config.Colors = {
 	Rock = Color3.fromRGB(78, 72, 70),
 	Scorch = Color3.fromRGB(24, 20, 22),
 	Smoke = Color3.fromRGB(120, 112, 116),
+	Lightning = Color3.fromRGB(200, 235, 255),
+	Blood = Color3.fromRGB(150, 0, 20),
 }
 
 -- Characters ---------------------------------------------------------------------------------------
@@ -72,12 +74,21 @@ Config.Moves = {
 	Rampage = {
 		Display = "Rampage",
 		Cooldown = 11,
-		Windup = 0.45, -- crouch + tendrils erupt from the ground
-		PullTime = 0.5, -- tendrils drag every enemy in
-		PullRadius = 28,
-		CenterAhead = 6, -- slam centre is this far in front of you
-		SlamRadius = 17,
-		Damage = 22,
+		-- Kaneki plunges his hands into the ground; his kagune burrows and ERUPTS in a snaking line of pillars,
+		-- then both centipede tails come down together on the last pillar.
+		Windup = 0.40, -- plunge
+		Eruptions = 6,
+		EruptStart = 0.45,
+		EruptGap = 0.10,
+		EruptRadius = 5,
+		EruptDamage = 4,
+		EruptLaunch = 22,
+		PathLength = 16, -- the pillars march this far forward
+		PathSway = 4, -- and snake left/right this much
+		SlamAt = 1.30,
+		SlamAhead = 14,
+		SlamRadius = 12,
+		SlamDamage = 16,
 		Stun = 1.2,
 		Launch = 35,
 		BreaksBlock = true,
@@ -86,13 +97,14 @@ Config.Moves = {
 		Display = "Kakuja Blitz",
 		Cooldown = 9,
 		Range = 60,
-		Windup = 0.22, -- teleport happens here
-		FirstSlash = 0.34,
-		Slashes = 3,
-		SlashGap = 0.12,
-		SlashDamage = 6,
-		LaunchAt = 0.78,
-		LaunchDamage = 12,
+		-- Three red-blur blinks around the nearest enemy (left, right, behind), each leaving a crescent cut
+		-- hanging in the air; Kaneki turns away and every cut detonates at once, launching them.
+		Blinks = { 0.15, 0.32, 0.49 },
+		SlashDelay = 0.07, -- slash lands this long after each blink
+		BlinkRadius = 3.6,
+		SlashDamage = 3,
+		DetonateAt = 0.80,
+		DetonateDamage = 15,
 		LaunchUp = 70,
 		Stun = 1.4,
 		MissRefund = 0.5,
@@ -100,10 +112,15 @@ Config.Moves = {
 	BloodRoar = {
 		Display = "Blood Roar",
 		Cooldown = 16,
-		Windup = 0.5, -- inhale
-		Radius = 24,
-		Damage = 10,
-		Knockback = 85,
+		Windup = 0.6, -- inhale
+		-- A forward cone of sound waves hits hard; everyone else close by gets a weaker shove.
+		ConeRange = 26,
+		ConeAngle = 70, -- half-angle in degrees
+		ConeDamage = 14,
+		ConeKnockback = 95,
+		Radius = 12,
+		Damage = 6,
+		Knockback = 40,
 		Heal = 0.15, -- 15% of max HP
 		Stun = 0.8,
 	},
@@ -130,39 +147,54 @@ Config.Moves = {
 	MeteorCrystalRain = {
 		Display = "Meteor Crystal Rain",
 		Cooldown = 14,
+		-- She leaps up and draws a spinning crystal sigil in the sky over the target area; crystals form in it and
+		-- fall in three ring-shaped waves, then one giant crystal drops in the centre.
 		RiseTime = 0.5,
 		Height = 34,
 		AimDistance = 24,
-		Radius = 26,
-		Shards = 18,
-		RainTime = 2.0,
+		Radius = 24,
+		Waves = { 0.9, 1.4, 1.9 },
+		ShardsPerWave = 6,
 		FallTime = 0.45,
-		ShardRadius = 7,
-		ShardDamage = 5,
+		ShardRadius = 6,
+		ShardDamage = 4,
+		BigAt = 2.4,
+		BigFallTime = 0.5,
+		BigRadius = 10,
+		BigDamage = 12,
+		LandAt = 3.0,
 		LandTime = 0.35,
 	},
 	BlazingWingDash = {
 		Display = "Blazing Wing Dash",
 		Cooldown = 9,
+		-- A Z-shaped 3-step dash (3 x a normal 20-stud dash), lightning at every corner, a burning trail behind.
 		Windup = 0.15,
-		BaseDistance = 20, -- a normal dash
-		Multiplier = 3, -- "triples dash distance"
-		Time = 0.35,
-		PassDamage = 10,
+		BaseDistance = 20,
+		Multiplier = 3,
+		SegmentTime = 0.14,
+		TurnTime = 0.06,
+		ZigAngle = 32, -- degrees left/right of your facing
+		PassDamage = 6,
 		TrailLife = 3,
 		TrailTick = 0.5,
 		TrailDamage = 4,
-		TrailWidth = 7,
+		TrailWidth = 6,
 	},
 	NovaBurst = {
 		Display = "Nova Burst",
 		Cooldown = 12,
-		Windup = 0.4,
+		-- A crystal shell grows around her, then shatters outward while lightning arcs race along the ground.
+		Windup = 0.55,
 		Radius = 18,
 		Damage = 18,
 		Knockback = 90,
 		Stun = 1.0,
 		BreaksBlock = true,
+		Arcs = 8,
+		ArcLength = 20,
+		ArcWidth = 3,
+		ArcDamage = 6,
 	},
 	CrimsonEclipse = {
 		Display = "Crimson Eclipse",
