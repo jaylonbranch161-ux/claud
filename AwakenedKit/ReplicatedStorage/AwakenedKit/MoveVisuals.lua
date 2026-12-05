@@ -151,7 +151,9 @@ local function heavyImpact(position: Vector3, color: Color3, radius: number, opt
 	VFX.GroundRing(position, C.White, 1.5, radius * 2.8, 0.5, 1.6, 0.6)
 	VFX.GroundRing(position, color, 1, radius * 2.2, 0.7, 1.3, 0.45)
 	VFX.GroundRing(position, options.Dark or C.KakujaDark, 1, radius * 1.5, 0.9, 1.8, 0.35)
-	VFX.Sparks(position + UP, color, 45, 48, 0.9)
+	VFX.Sparks(position + UP, color, 30, 48, 0.9)
+	VFX.Streaks(position + UP, color, 36, 70) -- long sparks: power
+	VFX.Motes(position + UP * 2, color, 24, radius * 0.8, 2.6) -- slow motes that float up and linger
 	sound("Boom", position)
 	sound("Punch", position)
 	if near(position, 70) then
@@ -222,6 +224,8 @@ H.KakujaAwaken = function(caster: Model)
 		sound("Boom", p)
 		sound("Shatter", p)
 		VFX.Highlight(caster, C.Kakuja, 1.4)
+		VFX.EyeTrail(caster, C.Kakuja, 1.0)
+		VFX.Motes(p + UP * 2, C.Kakuja, 30, 6, 3)
 		if near(p, 70) then
 			CameraFX.Bloom(1.8, 0.05, 1.0)
 			CameraFX.SpeedLines(0.5, C.Kakuja, 1.2)
@@ -266,6 +270,15 @@ H.Rampage = function(caster: Model, data)
 	local slam: Vector3 = data.slam
 	PosePlayer.Play(caster, "Rampage")
 	VFX.LimbTrail(caster, C.Kakuja, cfg.Windup + 0.1)
+	at(cfg.SlamAt - 0.35, function()
+		VFX.EyeTrail(caster, C.Kakuja, 0.6)
+	end)
+	at(cfg.SlamAt - 0.12, function()
+		local h = headPosition(caster)
+		if h then
+			VFX.Glint(h + rootOf(caster).CFrame.LookVector * 0.7 + rootOf(caster).CFrame.RightVector * -0.25, C.Kakuja, 3)
+		end
+	end)
 
 	at(cfg.Windup, function()
 		local hands = handPosition(caster, true) or root.Position
@@ -338,6 +351,13 @@ H.KakujaBlitz = function(caster: Model, data)
 	end
 	local target: Model? = data.target
 	PosePlayer.Play(caster, "KakujaBlitz")
+	VFX.EyeTrail(caster, C.Kakuja, cfg.DetonateAt + 0.2)
+	at(cfg.DetonateAt - 0.1, function()
+		local tr = rootOf(target)
+		if tr then
+			VFX.Glint(tr.Position + UP * 1.5, C.Kakuja, 4)
+		end
+	end)
 	VFX.Gather(root.Position, 4, C.Kakuja, cfg.Blinks[1])
 	VFX.LimbTrail(caster, C.Kakuja, cfg.DetonateAt)
 	local hold = { cfg.DetonateAt - cfg.Blinks[1] - cfg.SlashDelay, cfg.DetonateAt - cfg.Blinks[2] - cfg.SlashDelay, cfg.DetonateAt - cfg.Blinks[3] - cfg.SlashDelay }
@@ -402,6 +422,12 @@ H.BloodRoar = function(caster: Model)
 	end
 	PosePlayer.Play(caster, "BloodRoar")
 	VFX.Gather(root.Position + UP * 1.5, 12, C.Blood, cfg.Windup)
+	at(cfg.Windup - 0.1, function()
+		local h = headPosition(caster)
+		if h then
+			VFX.Glint(h + rootOf(caster).CFrame.LookVector * 0.8, C.Kakuja, 3.5)
+		end
+	end)
 	if isMe(caster) then
 		CameraFX.Zoom(-12, cfg.Windup, 0.05, 0.35) -- push in on the inhale, snap back on the roar
 	end
@@ -458,6 +484,7 @@ H.CalamityGrab = function(caster: Model)
 	end
 	PosePlayer.Play(caster, "CalamityGrab", { Hold = true })
 	VFX.LimbTrail(caster, C.Kakuja, 0.5)
+	VFX.EyeTrail(caster, C.Kakuja, 0.5)
 	at(0.16, function()
 		local p = root.Position + root.CFrame.LookVector * 2.5
 		VFX.SlashArc(CFrame.lookAt(p, p + root.CFrame.LookVector) * CFrame.Angles(0, 0, math.rad(90)), 2.6, C.Kakuja, 120, 0.25, 0.6)
@@ -531,6 +558,11 @@ H.CalamityExecution = function(caster: Model, data)
 
 	at(cfg.DropStart, function()
 		PosePlayer.Play(caster, "CalamitySlam")
+		local h = headPosition(caster)
+		if h then
+			VFX.Glint(h, C.Kakuja, 4)
+		end
+		VFX.EyeTrail(caster, C.Kakuja, 0.3)
 	end)
 
 	at(cfg.SlamAt, function()
@@ -614,6 +646,10 @@ H.YukokuAwaken = function(caster: Model)
 		sound("Boom", p)
 		sound("Shatter", p)
 		VFX.Highlight(caster, C.Yukoku, 1.4)
+		VFX.Feathers(function()
+			local r = rootOf(caster)
+			return r and r.Position
+		end, C.Yukoku, 2.0, 16)
 		if near(p, 70) then
 			CameraFX.Bloom(1.8, 0.05, 1.0)
 			CameraFX.SpeedLines(0.5, C.Yukoku, 1.2)
@@ -660,6 +696,10 @@ H.MeteorCrystalRain = function(caster: Model, data)
 	end)
 
 	local p0 = root.Position
+	VFX.Feathers(function()
+		local r = rootOf(caster)
+		return r and r.Position
+	end, C.Yukoku, cfg.LandAt, 12)
 	VFX.Ring(CFrame.new(VFX.Ground(p0) + UP * 0.15), C.Yukoku, 1, 10, 0.4, 1.0, 0.3)
 	VFX.Shockwave(p0, C.YukokuHot, 9, 0.35)
 	VFX.Smoke(VFX.Ground(p0), 4, 10)
@@ -721,6 +761,7 @@ H.MeteorCrystalRain = function(caster: Model, data)
 
 	at(data.big.t, function()
 		VFX.Gather(sigilCenter, cfg.Radius * 0.5, C.Yukoku, 0.3)
+		VFX.Glint(sigilCenter, C.Yukoku, 8)
 		dropCrystal(data.big.pos, cfg.BigFallTime, 3.2, function()
 			heavyImpact(data.big.pos, C.Yukoku, 7, { Dark = C.Crimson, Shake = 0.9, Punch = -10 })
 			for i = 1, 10 do
@@ -747,6 +788,11 @@ H.BlazingWingDash = function(caster: Model, data)
 	local path = data.path
 	PosePlayer.Play(caster, "WingDash")
 	VFX.Gather(root.Position, 5, C.YukokuHot, cfg.Windup)
+	VFX.EyeTrail(caster, C.Yukoku, cfg.Windup + 3 * cfg.SegmentTime + 2 * cfg.TurnTime)
+	local hg = headPosition(caster)
+	if hg then
+		VFX.Glint(hg + root.CFrame.LookVector * 0.7, C.Yukoku, 2.5)
+	end
 	VFX.LimbTrail(caster, C.YukokuHot, cfg.Windup + 3 * cfg.SegmentTime + 2 * cfg.TurnTime + 0.1, true)
 
 	for i = 1, 3 do
@@ -826,9 +872,18 @@ H.NovaBurst = function(caster: Model, data)
 		end)
 	end
 
+	at(cfg.Windup - 0.1, function()
+		local r = rootOf(caster)
+		if r then
+			VFX.Glint(r.Position + r.CFrame.LookVector * 2.8, C.Yukoku, 4)
+		end
+	end)
 	at(cfg.Windup, function()
 		local p = root.Position
 		shell.Shatter()
+		VFX.Feathers(function()
+			return p + UP * 2
+		end, C.Yukoku, 0.8, 30)
 		VFX.Shockwave(p, C.Yukoku, cfg.Radius * 2.2, 0.55)
 		heavyImpact(p, C.Yukoku, 6, { Dark = C.Crimson, Shake = 0.85, Punch = -10 })
 		for i = 1, 18 do
@@ -852,6 +907,7 @@ H.EclipseDash = function(caster: Model, data)
 	end
 	PosePlayer.Play(caster, "EclipseDash")
 	VFX.LimbTrail(caster, C.Yukoku, 0.5, true)
+	VFX.EyeTrail(caster, C.Yukoku, 0.5)
 	if isMe(caster) then
 		at(0.14, function()
 			CameraFX.SpeedLines(0.4, C.Yukoku, 1)
@@ -949,6 +1005,18 @@ H.CrimsonEclipse = function(caster: Model, data)
 	end)
 
 	-- the point-blank Yukoku beam
+	at(cfg.ChargeAt, function()
+		VFX.Feathers(function()
+			local r = rootOf(caster)
+			return r and r.Position
+		end, C.Yukoku, cfg.BeamEnd - cfg.ChargeAt, 10)
+	end)
+	at(cfg.BeamAt - 0.1, function()
+		local h = handPosition(caster, true)
+		if h then
+			VFX.Glint(h, C.Yukoku, 5)
+		end
+	end)
 	at(cfg.BeamAt, function()
 		PosePlayer.Play(caster, "EclipseFire", { Hold = true })
 		local beamTime = cfg.BeamEnd - cfg.BeamAt

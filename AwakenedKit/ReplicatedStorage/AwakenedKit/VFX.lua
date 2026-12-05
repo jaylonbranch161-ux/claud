@@ -30,6 +30,11 @@
 	  VFX.Cocoon(getCenter, color, duration, radius)   kagune strands spiralling shut around a body
 	  VFX.Sigil(center, radius, color, duration)       spinning crystal hexagram in the sky
 	  VFX.CrystalShell(getCenter, radius, color, growTime) -> { Shatter = fn }   crystal plates encase a body, then burst
+	  VFX.Streaks(position, color, count, speed)       long power sparks that stretch with their speed and shrink to dots
+	  VFX.Motes(position, color, count, radius, life?)  slow glowing motes that float up and linger after a big hit
+	  VFX.Glint(position, color, size?)                 anime anticipation sparkle, a 4-point star just before the hit
+	  VFX.EyeTrail(character, color, duration)          the glowing eye leaves a streak through fast motion
+	  VFX.Feathers(getOrigin, color, duration, rate?)   crystal feathers shed and drift down
 	  VFX.Ground(position) -> groundPosition, normal
 	  VFX.Animate(duration, step(alpha, dt))
 ]]
@@ -1050,6 +1055,129 @@ function VFX.CrystalShell(getCenter: () -> Vector3?, radius: number, color: Colo
 		end
 	end
 	return handle
+end
+
+
+-- Power streaks (elongated sparks read as speed/power; round sparks read as magic) ------------------------
+function VFX.Streaks(position: Vector3, color: Color3, count: number, speed: number)
+	emitter(position, {
+		Texture = TEXTURE.Spark,
+		Color = ColorSequence.new(Color3.new(1, 1, 1), color),
+		LightEmission = 1,
+		LightInfluence = 0,
+		Orientation = Enum.ParticleOrientation.VelocityParallel,
+		Size = seq(0, 0.35, 1, 0.05),
+		Squash = seq(0, -2.5, 0.6, -1.2, 1, 0), -- stretched along the velocity, relaxing to a dot
+		Transparency = seq(0, 0, 0.7, 0.2, 1, 1),
+		Lifetime = NumberRange.new(0.25, 0.5),
+		Speed = NumberRange.new(speed * 0.6, speed),
+		SpreadAngle = Vector2.new(180, 180),
+		Drag = 5,
+		Acceleration = Vector3.new(0, -30, 0),
+	}, count, 1.5)
+end
+
+-- Lingering motes (the "upward, floating" particle group that sells importance after an impact) --------
+function VFX.Motes(position: Vector3, color: Color3, count: number, radius: number, life: number?)
+	emitter(position, {
+		Texture = TEXTURE.Spark,
+		Color = ColorSequence.new(color, Color3.new(1, 1, 1)),
+		LightEmission = 1,
+		Size = seq(0, 0, 0.15, 0.35, 1, 0),
+		Transparency = seq(0, 1, 0.15, 0.1, 1, 1),
+		Lifetime = NumberRange.new((life or 2.5) * 0.6, life or 2.5),
+		Speed = NumberRange.new(0.5, 2),
+		SpreadAngle = Vector2.new(180, 180),
+		Acceleration = Vector3.new(0, 2.2, 0),
+		Drag = 1,
+		Shape = Enum.ParticleEmitterShape.Sphere,
+		ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume,
+		RotSpeed = NumberRange.new(-90, 90),
+	}, count, (life or 2.5) + 1, radius * 2)
+end
+
+-- Anticipation glint -------------------------------------------------------------------------------------
+function VFX.Glint(position: Vector3, color: Color3, size: number?)
+	size = size or 3
+	local camera = workspace.CurrentCamera
+	local facing = camera and CFrame.lookAt(position, camera.CFrame.Position) or CFrame.new(position)
+	local long = newPart({ Color = Color3.new(1, 1, 1), Size = Vector3.new(0.12, size, 0.05), CFrame = facing })
+	local wide = newPart({ Color = color, Size = Vector3.new(size * 0.7, 0.1, 0.05), CFrame = facing })
+	local core = newPart({ Shape = Enum.PartType.Ball, Color = Color3.new(1, 1, 1), Size = Vector3.one * size * 0.18, CFrame = facing })
+	VFX.Animate(0.22, function(a)
+		local k = a < 0.35 and a / 0.35 or 1 - (a - 0.35) / 0.65 -- pop in, fade out
+		local spin = CFrame.Angles(0, 0, a * 1.2)
+		long.Size = Vector3.new(0.12 * k + 0.02, size * k + 0.05, 0.05)
+		wide.Size = Vector3.new(size * 0.7 * k + 0.05, 0.1 * k + 0.02, 0.05)
+		long.CFrame, wide.CFrame = facing * spin, facing * spin
+		core.Size = Vector3.one * (size * 0.18 * k + 0.02)
+		if a >= 1 then
+			long:Destroy()
+			wide:Destroy()
+			core:Destroy()
+		end
+	end)
+end
+
+-- Glowing eye streak ---------------------------------------------------------------------------------------
+function VFX.EyeTrail(character: Model?, color: Color3, duration: number)
+	local head = character and character:FindFirstChild("Head") :: BasePart?
+	if not head then
+		return
+	end
+	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+	a0.Name, a1.Name = "AKEye0", "AKEye1"
+	a0.Position = Vector3.new(-0.22, 0.14, -0.62) -- the left eye (Kaneki's kakugan side)
+	a1.Position = Vector3.new(-0.22, 0.06, -0.62)
+	a0.Parent, a1.Parent = head, head
+	local trail = Instance.new("Trail")
+	trail.Attachment0, trail.Attachment1 = a0, a1
+	trail.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
+	trail.LightEmission = 1
+	trail.Lifetime = 0.22
+	trail.MinLength = 0.02
+	trail.FaceCamera = true
+	trail.WidthScale = seq(0, 1, 1, 0)
+	trail.Transparency = seq(0, 0, 1, 1)
+	trail.Parent = head
+	task.delay(duration, function()
+		trail.Enabled = false
+		Debris:AddItem(trail, 0.3)
+		Debris:AddItem(a0, 0.3)
+		Debris:AddItem(a1, 0.3)
+	end)
+end
+
+-- Shedding crystal feathers ----------------------------------------------------------------------------------
+function VFX.Feathers(getOrigin: () -> Vector3?, color: Color3, duration: number, rate: number?)
+	local interval = 1 / (rate or 10)
+	local elapsed = 0
+	local connection
+	connection = RunService.Heartbeat:Connect(function(dt)
+		elapsed += dt
+		if elapsed > duration then
+			connection:Disconnect()
+			return
+		end
+		if math.random() > dt / interval then
+			return
+		end
+		local o = getOrigin()
+		if not o then
+			return
+		end
+		local start = o + Vector3.new(rand(-2.5, 2.5), rand(0, 2), rand(-1, 2))
+		local feather = newPart({ Color = math.random() < 0.3 and Color3.new(1, 1, 1) or color, Size = Vector3.new(0.12, 0.05, 0.9), CFrame = CFrame.new(start) * CFrame.Angles(rand(0, 6), rand(0, 6), 0) })
+		local phase = rand(0, 6)
+		VFX.Animate(1.6, function(a)
+			local t = a * 1.6
+			feather.CFrame = CFrame.new(start + Vector3.new(math.sin(t * 4 + phase) * 0.8, -t * 2.2, math.cos(t * 3 + phase) * 0.5)) * CFrame.Angles(t * 2 + phase, t * 3, math.sin(t * 5) * 0.6)
+			feather.Transparency = a ^ 2
+			if a >= 1 then
+				feather:Destroy()
+			end
+		end)
+	end)
 end
 
 return VFX

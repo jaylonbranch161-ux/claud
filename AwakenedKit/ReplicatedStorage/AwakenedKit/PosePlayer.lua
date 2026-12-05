@@ -314,6 +314,13 @@ RunService.Stepped:Connect(function()
 		end
 		local amp = motor:GetAttribute("WiggleAmp") or 0
 		local speed = motor:GetAttribute("WiggleSpeed") or 2
+		-- while the owner is mid-move (Busy), the kagune / wings thrash harder and faster
+		local gearModel = motor.Parent and motor.Parent.Parent
+		local owner = gearModel and gearModel.Parent
+		if owner and owner:GetAttribute("Busy") then
+			amp *= 2.4
+			speed *= 1.8
+		end
 		local phase = motor:GetAttribute("WigglePhase") or 0
 		local s = now * speed + phase
 		motor.Transform = CFrame.Angles(math.sin(s) * amp, math.sin(s * 0.7 + 1.3) * amp * 0.6, math.sin(s * 0.5) * amp * 0.3)
